@@ -44,6 +44,9 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
         this._disposables.push(this.timeTrackingService);
         this._disposables.push(
             vscode.workspace.onDidChangeConfiguration(e => {
+                if (e.affectsConfiguration('awesomeProjects.timeTracking.badgeEnabled')) {
+                    this._updateTimerBadge();
+                }
                 if (e.affectsConfiguration('awesomeProjects.projects') ||
                     e.affectsConfiguration('awesomeProjects.groups.sortOrder') ||
                     e.affectsConfiguration('awesomeProjects.groups.groupBy') ||
@@ -73,11 +76,25 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
         });
 
         this.timeTrackingService.onDidChangeTimer(async () => {
+            this._updateTimerBadge();
             await this._postTimeTrackingState();
         });
         this.timeTrackingService.onDidChangeUiTimer(async () => {
             await this._postTimeTrackingState();
         });
+        this._updateTimerBadge();
+    }
+
+    private _updateTimerBadge(): void {
+        if (!this._view) {
+            return;
+        }
+        const enabled = vscode.workspace.getConfiguration('awesomeProjects').get<boolean>('timeTracking.badgeEnabled', true);
+        const isRunning = enabled && !!this.timeTrackingService.getActiveSession();
+        if (isRunning === !!this._view.badge) {
+            return;
+        }
+        this._view.badge = isRunning ? { value: 1, tooltip: 'Time tracking is running' } : undefined;
     }
 
     private _getLoadDelay(): number {
