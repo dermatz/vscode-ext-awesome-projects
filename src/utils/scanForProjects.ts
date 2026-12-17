@@ -87,7 +87,7 @@ export async function addScannedProjects(scannedProjects: ScannedProject[]): Pro
         if (existingProjects.some(p => p.path === sp.path)) {
             return false; // exact path duplicate
         }
-        const spName = (sp.path.split('/').pop() || sp.path).toLowerCase();
+        const spName = (path.basename(sp.path) || sp.path).toLowerCase();
         const spGroup = sp.group || '';
         if (existingProjects.some(p => p.name.toLowerCase() === spName && (p.group || '') === spGroup)) {
             return false; // same name in same group
@@ -102,7 +102,7 @@ export async function addScannedProjects(scannedProjects: ScannedProject[]): Pro
 
     // Mark entries whose name already exists in a different location/group
     const quickPickItems = newProjects.map(sp => {
-        const label = sp.path.split('/').pop() || sp.path;
+        const label = path.basename(sp.path) || sp.path;
         const spName = label.toLowerCase();
         const nameExistsElsewhere = existingProjects.some(
             p => p.name.toLowerCase() === spName

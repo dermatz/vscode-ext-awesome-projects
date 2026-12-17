@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { Project } from './extension';
 import { ProjectsWebviewProvider } from './webviewProvider';
 import { getProjectId } from './template/project/utils/project-id';
@@ -43,7 +44,7 @@ export const registerCommands = (context: vscode.ExtensionContext, projectsProvi
 
                     const projectName = await vscode.window.showInputBox({
                         prompt: 'Enter project name',
-                        value: projectPath.split('/').pop(),
+                        value: path.basename(projectPath),
                         validateInput: input => {
                             return input && input.trim().length > 0 ? null : 'Project name cannot be empty';
                         }
