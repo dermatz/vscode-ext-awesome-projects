@@ -2,15 +2,10 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 
-function sanitizePath(inputPath: string): string {
-    return inputPath.replace(/[;&|`$()]/g, '');
-}
-
 function normalizePath(inputPath: string): string {
     try {
-        const sanitizedPath = sanitizePath(inputPath);
         if (process.platform === 'win32') {
-            let normalizedPath = sanitizedPath;
+            let normalizedPath = inputPath;
             // Handle double backslashes from settings.json
             normalizedPath = normalizedPath.replace(/\\\\/g, '\\');
             // Ensure single forward slashes are converted
@@ -21,7 +16,7 @@ function normalizePath(inputPath: string): string {
             }
             return normalizedPath;
         }
-        return path.normalize(sanitizedPath);
+        return path.normalize(inputPath);
     } catch (error) {
         console.error('Path normalization error:', error);
         throw error;
