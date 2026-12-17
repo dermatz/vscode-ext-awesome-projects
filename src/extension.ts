@@ -31,7 +31,8 @@ export interface Project {
  */
 async function recoverOrphanedSession(projectsProvider: ProjectsWebviewProvider): Promise<void> {
     const orphanedActive = projectsProvider.timeTrackingService.getActiveSession();
-    if (!orphanedActive) {
+    // A recently updated timer is still being driven by another VS Code window, so there is nothing to recover
+    if (!orphanedActive || !projectsProvider.timeTrackingService.wasActiveSessionOrphanedAtStartup()) {
         return;
     }
     const session = projectsProvider.timeTrackingService.getActiveSessionFull();

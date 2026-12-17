@@ -21,6 +21,7 @@ export class TimeTrackingService implements vscode.Disposable {
     private _disposables: vscode.Disposable[] = [];
     private _startStopPromise: Promise<TimeTrackingSession | TimeTrackingSession | undefined> | undefined;
     private _stateMutationPromise: Promise<void> = Promise.resolve();
+    private _activeSessionWasStaleAtStartup = false;
 
     public readonly onDidChangeTimer = this._onDidChangeTimer.event;
     public readonly onDidChangeUiTimer = this._onDidChangeUiTimer.event;
@@ -32,6 +33,7 @@ export class TimeTrackingService implements vscode.Disposable {
 
         const state = this.getState();
         if (state.activeSession) {
+            this._activeSessionWasStaleAtStartup = Date.now() - state.activeSession.lastTickAt > this._getMaxTickGapMs();
             const session = this._findSession(state, state.activeSession.sessionId);
             if (session) {
                 state.activeSession.accumulatedSeconds = session.durationSeconds;
@@ -579,10 +581,22 @@ export class TimeTrackingService implements vscode.Disposable {
      */
     private _getElapsedSinceLastTick(active: ActiveSession, now: number): number {
         const elapsedMs = Math.max(0, now - active.lastTickAt);
+        return elapsedMs > this._getMaxTickGapMs() ? 0 : elapsedMs;
+    }
+
+    private _getMaxTickGapMs(): number {
         const intervalSeconds = vscode.workspace.getConfiguration('awesomeProjects')
             .get<number>('timeTracking.tickIntervalSeconds', DEFAULT_TICK_INTERVAL_SECONDS);
-        const maxGapMs = Math.max(MIN_TICK_GAP_MS, intervalSeconds * 3 * 1000);
-        return elapsedMs > maxGapMs ? 0 : elapsedMs;
+        return Math.max(MIN_TICK_GAP_MS, intervalSeconds * 3 * 1000);
+    }
+
+    /**
+     * True if a timer was found running at startup whose last update is long ago, i.e. no
+     * VS Code window was driving it anymore (crash or forced quit). False when another window
+     * is still keeping the timer alive.
+     */
+    public wasActiveSessionOrphanedAtStartup(): boolean {
+        return this._activeSessionWasStaleAtStartup;
     }
 
     private _hasRunTooLong(active: ActiveSession, session: TimeTrackingSession, now: number): boolean {

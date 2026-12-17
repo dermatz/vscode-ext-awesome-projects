@@ -284,4 +284,25 @@ suite('TimeTrackingService Tests', () => {
         const stopped = await service.stopSession();
         assert.ok(stopped!.durationSeconds < 5);
     });
+
+    test('a timer that another window is still updating is not reported as orphaned at startup', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        service.dispose();
+
+        const secondWindow = new TimeTrackingService(context);
+        assert.strictEqual(secondWindow.wasActiveSessionOrphanedAtStartup(), false);
+        secondWindow.dispose();
+    });
+
+    test('a timer that stopped updating long ago is reported as orphaned at startup', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.lastTickAt = Date.now() - 10 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+        service.dispose();
+
+        const restarted = new TimeTrackingService(context);
+        assert.strictEqual(restarted.wasActiveSessionOrphanedAtStartup(), true);
+        restarted.dispose();
+    });
 });
