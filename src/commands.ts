@@ -52,7 +52,7 @@ export const registerCommands = (context: vscode.ExtensionContext, projectsProvi
                     });
 
                     if (!projectName) {
-                        throw new Error('Project name is required');
+                        return;
                     }
 
                     const newProject: Project = {

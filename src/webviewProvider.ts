@@ -222,48 +222,6 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
         ['toggleGroupCollapse', this._handleGroupMessage]
     ]);
 
-    private async _addProjectFromDialog(): Promise<void> {
-        const folderUri = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectMany: false });
-        if (!folderUri || !folderUri[0]) {
-            return;
-        }
-        try {
-            const projectPath = folderUri[0].fsPath;
-            const configuration = this.getCachedConfiguration();
-            const projects: Project[] = configuration.get('projects') || [];
-
-            const name = await vscode.window.showInputBox({
-                prompt: 'Enter project name',
-                value: path.basename(projectPath)
-            }) || path.basename(projectPath) || '';
-
-            const newProject: Project = {
-                id: getProjectId({ path: projectPath, name, color: null } as Project),
-                path: projectPath,
-                name,
-                color: null
-            };
-
-            await configuration.update(
-                'projects',
-                [...projects, newProject],
-                vscode.ConfigurationTarget.Global
-            );
-
-            // Invalidate cache after update
-            this._configurationLoaded = false;
-            this._cachedConfiguration = undefined;
-            const updatedProjects = this.getCachedConfiguration().get<Project[]>('projects');
-            if (updatedProjects?.some(p => p.path === newProject.path)) {
-                this.refresh();
-            } else {
-                throw new Error('Failed to save project to settings');
-            }
-        } catch (error) {
-            vscode.window.showErrorMessage(`Failed to add project: ${error}`);
-        }
-    }
-
     private async _scanProjectsFromDialog(): Promise<void> {
         const folderUri = await vscode.window.showOpenDialog({
             canSelectFolders: true,
@@ -291,7 +249,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     private async _handleProjectLifecycleMessage(message: WebviewMessage): Promise<void> {
         switch (message.command) {
             case 'addProject':
-                await this._addProjectFromDialog();
+                await vscode.commands.executeCommand('awesome-projects.addProject');
                 break;
             case 'addRemoteProject':
                 vscode.commands.executeCommand('awesome-projects.addRemoteProject');
