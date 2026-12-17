@@ -549,40 +549,44 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     private async _relocateProject(projectId: string) {
-        const folderUri = await vscode.window.showOpenDialog({
-            canSelectFolders: true,
-            canSelectMany: false,
-            title: 'Select new folder location for this project'
-        });
-        if (!folderUri || !folderUri[0]) { return; }
+        try {
+            const folderUri = await vscode.window.showOpenDialog({
+                canSelectFolders: true,
+                canSelectMany: false,
+                title: 'Select new folder location for this project'
+            });
+            if (!folderUri || !folderUri[0]) { return; }
 
-        const newPath = folderUri[0].fsPath;
-        const configuration = this.getCachedConfiguration();
-        const projects = [...(configuration.get<Project[]>('projects') || [])];
-        const project = projects.find(p => getProjectId(p) === projectId);
-        if (!project) { return; }
+            const newPath = folderUri[0].fsPath;
+            const configuration = this.getCachedConfiguration();
+            const projects = [...(configuration.get<Project[]>('projects') || [])];
+            const project = projects.find(p => getProjectId(p) === projectId);
+            if (!project) { return; }
 
-        // Auto-detect group from new path: find common root with other projects
-        const otherPaths = projects.filter(p => getProjectId(p) !== projectId).map(p => p.path);
-        let newGroup: string | undefined;
-        if (otherPaths.length > 0) {
-            const allPaths = [...otherPaths, newPath];
-            const dirParts = allPaths.map(p => path.dirname(p).split(path.sep));
-            const first = dirParts[0];
-            let commonLength = 0;
-            for (let i = 0; i < first.length; i++) {
-                if (dirParts.every(p => p[i] === first[i])) { commonLength = i + 1; } else { break; }
+            // Auto-detect group from new path: find common root with other projects
+            const otherPaths = projects.filter(p => getProjectId(p) !== projectId).map(p => p.path);
+            let newGroup: string | undefined;
+            if (otherPaths.length > 0) {
+                const allPaths = [...otherPaths, newPath];
+                const dirParts = allPaths.map(p => path.dirname(p).split(path.sep));
+                const first = dirParts[0];
+                let commonLength = 0;
+                for (let i = 0; i < first.length; i++) {
+                    if (dirParts.every(p => p[i] === first[i])) { commonLength = i + 1; } else { break; }
+                }
+                const commonRoot = first.slice(0, commonLength).join(path.sep);
+                const relative = path.relative(commonRoot, newPath);
+                const parts = relative.split(path.sep);
+                newGroup = parts.length > 1 ? parts[0] : undefined;
             }
-            const commonRoot = first.slice(0, commonLength).join(path.sep);
-            const relative = path.relative(commonRoot, newPath);
-            const parts = relative.split(path.sep);
-            newGroup = parts.length > 1 ? parts[0] : undefined;
-        }
 
-        await this._updateProject(projectId, {
-            path: newPath,
-            group: newGroup ?? project.group
-        });
+            await this._updateProject(projectId, {
+                path: newPath,
+                group: newGroup ?? project.group
+            });
+        } catch (error) {
+            vscode.window.showErrorMessage(`Failed to relocate project: ${error}`);
+        }
     }
 
     private async _sortProjectsByIds(sortedProjectIds: string[]) {

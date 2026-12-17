@@ -109,11 +109,11 @@ function registerWebviewMessageHandler(projectsProvider: ProjectsWebviewProvider
 
 export async function activate(context: vscode.ExtensionContext) {
 
-    // Migrate legacy flat settings to the new subgroup structure once
-    migrateLegacySettings();
+    // Migrate legacy settings and project data one after the other, so the two never write the configuration at the same time
+    runMigrations().catch(err => console.error('Error migrating settings:', err));
 
     // Show Update-Popup
-    showUpdateNotification(context);
+    showUpdateNotification(context).catch(err => console.error('Error showing update notification:', err));
 
     const projectsProvider = new ProjectsWebviewProvider(context.extensionUri, context);
 
@@ -154,11 +154,13 @@ export async function activate(context: vscode.ExtensionContext) {
     );
     await autoStartTimeTracking(projectsProvider, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
 
-    // Migrate project settings immediately but asynchronously
-    migrateProjectIds(configuration).catch(err => console.error('Error migrating project settings:', err));
-
     // Handle messages from the webview
     registerWebviewMessageHandler(projectsProvider);
+}
+
+async function runMigrations(): Promise<void> {
+    await migrateLegacySettings();
+    await migrateProjectIds(vscode.workspace.getConfiguration('awesomeProjects'));
 }
 
 /**
