@@ -4,6 +4,7 @@ import { TimeTrackingService } from './timeTrackingService';
 import { getTimeTrackingReportHtml, getPeriodBounds, filterSessionsForPeriod, getLiveDurationSeconds } from './template/timeTracking/report';
 import { formatDuration } from './template/utils/formatDuration';
 import { WebviewMessage } from './types/webviewMessages';
+import { escapeCsvValue } from './utils/csv';
 
 export class TimeTrackingPanel {
     public static readonly viewType = 'awesomeProjectsTimeTracking';
@@ -184,12 +185,12 @@ export class TimeTrackingPanel {
             const projectName = projectNameById.get(session.projectId) || session.projectId;
             return [
                 startDate.toISOString().split('T')[0],
-                TimeTrackingPanel._escapeCsv(projectName),
-                TimeTrackingPanel._escapeCsv(session.title),
-                TimeTrackingPanel._escapeCsv(session.description || ''),
+                escapeCsvValue(projectName),
+                escapeCsvValue(session.title),
+                escapeCsvValue(session.description || ''),
                 durationSeconds,
                 durationFormatted,
-                TimeTrackingPanel._escapeCsv(branches),
+                escapeCsvValue(branches),
                 session.startTime,
                 endTime || ''
             ].join(',');
@@ -448,12 +449,5 @@ export class TimeTrackingPanel {
             ? `Deleted ${sessionsToDelete.length} sessions. Active session was skipped.`
             : `Deleted ${sessionsToDelete.length} sessions`;
         vscode.window.showInformationMessage(infoMessage);
-    }
-
-    private static _escapeCsv(value: string): string {
-        if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-            return `"${value.replace(/"/g, '""')}"`;
-        }
-        return value;
     }
 }
