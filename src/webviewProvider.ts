@@ -368,7 +368,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
                         'Delete'
                     );
                     if (confirm === 'Delete') {
-                        this.handleMessage({ command: 'deleteTimeTrackingSession', sessionId: m.sessionId });
+                        await this._handleTimeTrackingEditMessage({ command: 'deleteTimeTrackingSession', sessionId: m.sessionId });
                     }
                 } catch (error) {
                     vscode.window.showErrorMessage(`Failed to delete session: ${error}`);
