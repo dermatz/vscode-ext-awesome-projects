@@ -7,7 +7,15 @@ suite('TimeTrackingService Tests', () => {
     let context: vscode.ExtensionContext;
     let service: TimeTrackingService;
 
-    setup(() => {
+    const configTarget = vscode.ConfigurationTarget.Global;
+    let originalProjects: unknown;
+
+    setup(async () => {
+        // addSession only accepts projects that exist in the settings
+        const config = vscode.workspace.getConfiguration('awesomeProjects');
+        originalProjects = config.inspect('projects')?.globalValue;
+        await config.update('projects', [{ id: 'proj-1', name: 'Project 1', path: '/workspace/a' }], configTarget);
+
         const globalState = new Map<string, unknown>();
         context = {
             globalState: {
@@ -22,8 +30,9 @@ suite('TimeTrackingService Tests', () => {
         service.addTimeToProject = async () => {};
     });
 
-    teardown(() => {
+    teardown(async () => {
         service.dispose();
+        await vscode.workspace.getConfiguration('awesomeProjects').update('projects', originalProjects, configTarget);
     });
 
     test('startSession creates a session with branch log', async () => {
