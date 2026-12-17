@@ -299,6 +299,10 @@ export class TimeTrackingService implements vscode.Disposable {
 
         const startTime = session.startTime || nowIso;
         const endTime = session.endTime;
+        this._assertValidDate(startTime, 'Start time');
+        if (endTime) {
+            this._assertValidDate(endTime, 'End time');
+        }
         if (endTime && new Date(endTime) < new Date(startTime)) {
             throw new Error('End time cannot be before start time.');
         }
@@ -308,9 +312,7 @@ export class TimeTrackingService implements vscode.Disposable {
             : (endTime
                 ? Math.max(0, Math.floor((new Date(endTime).getTime() - new Date(startTime).getTime()) / 1000))
                 : 0);
-        if (durationSeconds < 0) {
-            throw new Error('Duration cannot be negative.');
-        }
+        this._assertValidDuration(durationSeconds);
 
         const branchLog: BranchChange[] = [{ branch, changedAt: startTime }];
 
@@ -350,8 +352,11 @@ export class TimeTrackingService implements vscode.Disposable {
 
             this._ensureCanEditActiveSession(state, sessionId, patch);
             const oldDuration = session.durationSeconds;
-            this._applySessionPatch(session, patch);
-            this._validateSessionTimes(session);
+            // Validate on a copy so an invalid patch never leaves a half-edited session in the stored state
+            const candidate: TimeTrackingSession = { ...session };
+            this._applySessionPatch(candidate, patch);
+            this._validateSessionTimes(candidate);
+            Object.assign(session, candidate);
             session.updatedAt = new Date().toISOString();
 
             const durationDelta = session.durationSeconds - oldDuration;
@@ -377,7 +382,26 @@ export class TimeTrackingService implements vscode.Disposable {
         }
     }
 
+    private _assertValidDate(value: string, label: string): void {
+        if (Number.isNaN(new Date(value).getTime())) {
+            throw new Error(`${label} is not a valid date.`);
+        }
+    }
+
+    private _assertValidDuration(seconds: number): void {
+        if (!Number.isFinite(seconds)) {
+            throw new Error('Duration must be a number.');
+        }
+        if (seconds < 0) {
+            throw new Error('Duration cannot be negative.');
+        }
+    }
+
     private _validateSessionTimes(session: TimeTrackingSession): void {
+        this._assertValidDate(session.startTime, 'Start time');
+        if (session.endTime) {
+            this._assertValidDate(session.endTime, 'End time');
+        }
         if (session.endTime && new Date(session.endTime) < new Date(session.startTime)) {
             throw new Error('End time cannot be before start time.');
         }
@@ -568,9 +592,7 @@ export class TimeTrackingService implements vscode.Disposable {
             session.endTime = patch.endTime;
         }
         if (patch.durationSeconds !== undefined) {
-            if (patch.durationSeconds < 0) {
-                throw new Error('Duration cannot be negative.');
-            }
+            this._assertValidDuration(patch.durationSeconds);
             session.durationSeconds = patch.durationSeconds;
         }
     }

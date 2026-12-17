@@ -305,4 +305,36 @@ suite('TimeTrackingService Tests', () => {
         assert.strictEqual(restarted.wasActiveSessionOrphanedAtStartup(), true);
         restarted.dispose();
     });
+
+    test('addSession rejects invalid dates and durations instead of corrupting the totals', async () => {
+        await assert.rejects(
+            service.addSession('proj-1', { title: 'Bad date', startTime: 'not-a-date', durationSeconds: 60 }),
+            /not a valid date/
+        );
+        await assert.rejects(
+            service.addSession('proj-1', { title: 'Bad end', startTime: new Date().toISOString(), endTime: 'garbage' }),
+            /not a valid date/
+        );
+        await assert.rejects(
+            service.addSession('proj-1', { title: 'Bad duration', durationSeconds: NaN }),
+            /Duration must be a number/
+        );
+        assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+    });
+
+    test('updateSession rejects an invalid date and keeps the session unchanged', async () => {
+        const session = await service.startSession('proj-1', '/workspace/a');
+        await service.stopSession();
+
+        const originalStart = service.getSessionsByProject('proj-1')[0].startTime;
+
+        await assert.rejects(
+            service.updateSession(session.id, { title: 'Renamed', startTime: 'nope' }),
+            /not a valid date/
+        );
+
+        const unchanged = service.getSessionsByProject('proj-1')[0];
+        assert.strictEqual(unchanged.startTime, originalStart);
+        assert.notStrictEqual(unchanged.title, 'Renamed');
+    });
 });
