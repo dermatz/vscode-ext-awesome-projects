@@ -5,6 +5,7 @@ import { ProjectsWebviewProvider } from './webviewProvider';
 import { getProjectId } from './template/project/utils/project-id';
 import { showWhatsNewPanel } from './whatsNewPanel';
 import { TimeTrackingPanel } from './timeTrackingPanel';
+import { convertGitUrlToHttps } from './utils/gitUrl';
 
 export const Commands = {
     ADD_PROJECT: 'awesome-projects.addProject',
@@ -90,9 +91,9 @@ export const registerCommands = (context: vscode.ExtensionContext, projectsProvi
                         return 'Repository URL is required';
                     }
                     try {
-                        const url = new URL(input.trim());
-                        if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 'git@') {
-                            return 'Only http, https or git@ URLs are supported';
+                        const url = new URL(convertGitUrlToHttps(input));
+                        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+                            return 'Only http, https or SSH (git@host:owner/repo) URLs are supported';
                         }
                     } catch {
                         return 'Please enter a valid URL';
@@ -105,11 +106,8 @@ export const registerCommands = (context: vscode.ExtensionContext, projectsProvi
                 return;
             }
 
-            const trimmedUrl = remoteUrl.trim();
-            let name = trimmedUrl.split('/').pop() || trimmedUrl;
-            if (name.endsWith('.git')) {
-                name = name.slice(0, -4);
-            }
+            const trimmedUrl = convertGitUrlToHttps(remoteUrl);
+            const name = trimmedUrl.split('/').pop() || trimmedUrl;
 
             const projectName = await vscode.window.showInputBox({
                 prompt: 'Enter project name',
