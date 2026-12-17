@@ -22,6 +22,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     public static readonly viewType = 'awesomeProjectsView';
     private _view?: vscode.WebviewView;
     private _disposables: vscode.Disposable[] = [];
+    private _viewDisposables: vscode.Disposable[] = [];
     private _messageHandlers: ((message: WebviewMessage) => void)[] = [];
     private _isFirstLoad: boolean = true;
     private _cachedCss: string = '';
@@ -71,22 +72,37 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     private _setupWebviewListeners(webviewView: vscode.WebviewView): void {
-        webviewView.webview.onDidReceiveMessage(message => {
-            this._handleWebviewMessage(message);
-        });
-
-        this.timeTrackingService.onDidChangeTimer(async () => {
-            this._updateTimerBadge();
-            await this._postTimeTrackingState();
-        });
-        this.timeTrackingService.onDidChangeUiTimer(async () => {
-            // The per-second display update is pointless while the sidebar is hidden
-            if (!this._view?.visible) {
-                return;
-            }
-            await this._postTimeTrackingState();
-        });
+        // The view can be resolved again (e.g. after it was moved or closed); never keep listeners of the old one
+        this._disposeViewListeners();
+        this._viewDisposables.push(
+            webviewView.webview.onDidReceiveMessage(message => {
+                this._handleWebviewMessage(message);
+            }),
+            this.timeTrackingService.onDidChangeTimer(async () => {
+                this._updateTimerBadge();
+                await this._postTimeTrackingState();
+            }),
+            this.timeTrackingService.onDidChangeUiTimer(async () => {
+                // The per-second display update is pointless while the sidebar is hidden
+                if (!this._view?.visible) {
+                    return;
+                }
+                await this._postTimeTrackingState();
+            }),
+            webviewView.onDidDispose(() => {
+                if (this._view === webviewView) {
+                    this._view = undefined;
+                    this._lastActiveSessionId = undefined;
+                }
+                this._disposeViewListeners();
+            })
+        );
         this._updateTimerBadge();
+    }
+
+    private _disposeViewListeners(): void {
+        this._viewDisposables.forEach(d => d.dispose());
+        this._viewDisposables = [];
     }
 
     private _updateTimerBadge(): void {
@@ -151,7 +167,14 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
             const loadDelay = this._getLoadDelay();
 
             setTimeout(async () => {
-                webviewView.webview.html = await this._getHtmlForWebview();
+                if (this._view !== webviewView) {
+                    return;
+                }
+                const html = await this._getHtmlForWebview();
+                if (this._view !== webviewView) {
+                    return;
+                }
+                webviewView.webview.html = html;
                 this._isFirstLoad = false;
             }, loadDelay);
         } else {
@@ -632,6 +655,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     public dispose() {
+        this._disposeViewListeners();
         while (this._disposables.length) {
             const disposable = this._disposables.pop();
             if (disposable) {

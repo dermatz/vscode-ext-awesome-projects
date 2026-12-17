@@ -18,16 +18,17 @@ export function makeContext(store: Record<string, unknown> = {}): vscode.Extensi
     } as unknown as vscode.ExtensionContext;
 }
 
-export function makeView(): { view: vscode.WebviewView; send: (message: unknown) => void; posted: unknown[] } {
+export function makeView(): { view: vscode.WebviewView; send: (message: unknown) => void; posted: unknown[]; disposeView: () => void } {
     const posted: unknown[] = [];
     let handler: ((message: unknown) => void) | undefined;
+    let disposeHandler: (() => void) | undefined;
     const view = {
         webview: {
             html: '',
             options: {},
             onDidReceiveMessage: (cb: (message: unknown) => void) => {
                 handler = cb;
-                return { dispose: () => {} };
+                return { dispose: () => { handler = undefined; } };
             },
             postMessage: (message: unknown) => {
                 posted.push(message);
@@ -35,9 +36,12 @@ export function makeView(): { view: vscode.WebviewView; send: (message: unknown)
             }
         },
         onDidChangeVisibility: () => ({ dispose: () => {} }),
-        onDidDispose: () => ({ dispose: () => {} }),
+        onDidDispose: (cb: () => void) => {
+            disposeHandler = cb;
+            return { dispose: () => { disposeHandler = undefined; } };
+        },
         visible: true,
         badge: undefined
     } as unknown as vscode.WebviewView;
-    return { view, send: message => handler?.(message), posted };
+    return { view, send: message => handler?.(message), posted, disposeView: () => disposeHandler?.() };
 }
