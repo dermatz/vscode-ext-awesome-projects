@@ -280,7 +280,7 @@
           "awesomeProjects.appearance.useFavicons": {
             "type": "boolean",
             "default": true,
-            "description": "Use Google's favicon service to fetch project icons if a production URL is provided"
+            "description": "Show project icons using Google's favicon service. When enabled, the domain of a project's URL is sent to Google to load its icon. Turn this off to keep your project domains private"
           },
           "awesomeProjects.appearance.quickActionButtonDisplay": {
             "type": "string",

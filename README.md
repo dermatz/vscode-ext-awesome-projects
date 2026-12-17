@@ -143,7 +143,7 @@ Projects are stored in VS Code settings and can be edited directly or managed th
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `awesomeProjects.appearance.useFavicons` | `boolean` | `true` | Show favicons next to environment URLs |
+| `awesomeProjects.appearance.useFavicons` | `boolean` | `true` | Show project icons loaded via Google's favicon service. The domain of a project's URL is sent to Google for this; turn it off to keep your project domains private |
 | `awesomeProjects.appearance.quickActionButtonDisplay` | `string` | `"hover"` | When to show quick action buttons: `always`, `hover`, or `hidden` |
 
 #### Groups
