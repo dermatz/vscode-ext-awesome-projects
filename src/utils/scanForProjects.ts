@@ -17,8 +17,7 @@ interface DirectoryEntry {
     isValid: boolean;
 }
 
-async function readDirectoryEntries(dir: string): Promise<DirectoryEntry[]> {
-    const files = await fs.promises.readdir(dir);
+async function readDirectoryEntries(dir: string, files: string[]): Promise<DirectoryEntry[]> {
     const statPromises = files.map(async (file) => {
         const filePath = path.join(dir, file);
         try {
@@ -44,7 +43,17 @@ async function scanDirectory(
         return;
     }
 
-    const files = await fs.promises.readdir(dir);
+    let files: string[];
+    try {
+        files = await fs.promises.readdir(dir);
+    } catch (err) {
+        // The folder the user picked must be readable; unreadable subfolders are simply skipped
+        if (depth === 0) {
+            throw err;
+        }
+        console.log(`Skipping unreadable folder ${dir}:`, err);
+        return;
+    }
 
     if (files.includes('.git')) {
         const parentRelative = path.relative(startPath, path.dirname(dir));
@@ -53,7 +62,7 @@ async function scanDirectory(
         return;
     }
 
-    const entries = await readDirectoryEntries(dir);
+    const entries = await readDirectoryEntries(dir, files);
     const normalizedExcludePatterns = excludePatterns.map(p => p.toLowerCase());
     const validDirectories = entries.filter(entry => entry.isValid && !normalizedExcludePatterns.includes(entry.file.toLowerCase()));
     const batchSize = 10;
