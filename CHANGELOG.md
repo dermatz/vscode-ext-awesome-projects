@@ -9,6 +9,60 @@ All notable changes to the "magento-log-viewer" extension will be documented in 
 * mark `awesomeProjects.projects` as machine-scoped so the project list is no longer synced across devices
 * add support for remote repositories via "Connect to Repository"
 
+## [0.32.0](https://github.com/dermatz/vscode-ext-awesome-projects/compare/awesome-projects-v0.31.1...awesome-projects-v0.32.0) (2026-12-17)
+
+
+### Features
+
+* show a badge on the Awesome Projects icon while a timer is running ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+
+
+### Bug Fixes
+
+* adding a project from the sidebar no longer creates duplicates or unwanted entries ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* connect to a repository using its SSH address ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* continuing an older time tracking session no longer stops the timer after a few seconds ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* correct default project names on Windows ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* correct wording in the What's New page, the status bar tooltip and a setting description ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* deleting a time tracking session from the sidebar now actually deletes it ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* folder scan keeps going when it finds a folder it is not allowed to read ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* manually added or edited sessions with invalid dates or durations are rejected ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* opening a second VS Code window no longer asks about the timer of the first one ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* prevent the timer from freezing when clearing sessions or stopping a recovered timer ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* projects with brackets or special characters in their folder name can be opened again ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* release notes and project details are displayed safely ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* scanning for projects no longer reverts recent changes to your project list ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* show the correct Git repository link and never display saved access tokens ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* startup migrations and moving a project no longer fail silently ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* the "Show the active timer in the status bar" setting now works ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* the CSV export is safe to open in Excel and other spreadsheet apps ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* the sidebar stays reliable when it is closed, moved or reopened ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* the Time Tracking introduction on the What's New page is shown again ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* the time tracking report now respects the "Use Favicons" setting ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* time while your computer was asleep is no longer counted as working time ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* tracked project time is no longer counted twice, and old sessions are cleaned up automatically ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+
+
+### Performance
+
+* running timers use less CPU and memory in the sidebar ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* smaller extension download without development files ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+* VS Code starts faster because Awesome Projects loads after startup ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+
+
+### Documentation
+
+* explain that project icons are loaded through Google's favicon service ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+
+
+### Maintenance
+
+* **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2 ([#99](https://github.com/dermatz/vscode-ext-awesome-projects/issues/99)) ([8d0786d](https://github.com/dermatz/vscode-ext-awesome-projects/commit/8d0786d409be868b5171a5dba088ae0b2490efee))
+* **deps-dev:** bump fast-uri from 3.1.7 to 3.1.9 ([#98](https://github.com/dermatz/vscode-ext-awesome-projects/issues/98)) ([ecd7923](https://github.com/dermatz/vscode-ext-awesome-projects/commit/ecd7923a844025254533b7ddc73e1d8d036532c9))
+* **deps-dev:** bump terser from 5.51.2 to 5.51.4 ([#100](https://github.com/dermatz/vscode-ext-awesome-projects/issues/100)) ([60476e2](https://github.com/dermatz/vscode-ext-awesome-projects/commit/60476e2a98d785f3defa201b6e0af80bafcaf63d))
+* **deps:** bump serialize-javascript and @vscode/test-cli ([#102](https://github.com/dermatz/vscode-ext-awesome-projects/issues/102)) ([d022ca8](https://github.com/dermatz/vscode-ext-awesome-projects/commit/d022ca8bcbc36022f33feded00d010ac86fe2650))
+* tidy up internal code without changing behavior ([59c392e](https://github.com/dermatz/vscode-ext-awesome-projects/commit/59c392e325d09ee3ba3ac32336c0fb349f4bf84f))
+
 ## [0.31.1](https://github.com/dermatz/vscode-ext-awesome-projects/compare/awesome-projects-v0.31.0...awesome-projects-v0.31.1) (2026-10-20)
 
 
