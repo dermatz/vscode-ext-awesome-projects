@@ -417,16 +417,18 @@ export class TimeTrackingService implements vscode.Disposable {
      */
     public async clearAllSessions(projectId: string): Promise<number> {
         return this._enqueueStateMutation(async () => {
-        const state = this.getState();
-        const sessions = state.sessionsByProject[projectId];
-        if (!sessions || sessions.length === 0) {
+        const initialSessions = this.getState().sessionsByProject[projectId];
+        if (!initialSessions || initialSessions.length === 0) {
             return 0;
         }
 
-        if (state.activeSession?.projectId === projectId) {
-            await this.stopSession(projectId);
+        if (this.getState().activeSession?.projectId === projectId) {
+            // Must not go through the public stopSession(): it enqueues on this very queue and would wait for us forever.
+            await this._doStopSession(projectId);
         }
 
+        const state = this.getState();
+        const sessions = state.sessionsByProject[projectId] || [];
         const totalSeconds = sessions.reduce((sum, s) => sum + s.durationSeconds, 0);
         state.sessionsByProject[projectId] = [];
         await this.addTimeToProject(projectId, -totalSeconds);
@@ -687,7 +689,7 @@ export class TimeTrackingService implements vscode.Disposable {
                 await this._setState(state);
                 this._startTick();
             } else if (action === 'stop') {
-                await this.stopSession();
+                await this._doStopSession();
             } else if (action === 'discard') {
                 state.activeSession = undefined;
                 const sessions = state.sessionsByProject[session.projectId] || [];

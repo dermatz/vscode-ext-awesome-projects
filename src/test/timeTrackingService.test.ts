@@ -73,6 +73,28 @@ suite('TimeTrackingService Tests', () => {
         assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
     });
 
+    test('clearAllSessions stops the running timer of that project instead of hanging', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const cleared = await service.clearAllSessions('proj-1');
+        assert.strictEqual(cleared, 1);
+        assert.strictEqual(service.getActiveSession(), undefined);
+        assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+
+        // The queue must still be usable afterwards
+        const next = await service.startSession('proj-1', '/workspace/a');
+        assert.strictEqual(service.getActiveSession()?.sessionId, next.id);
+    });
+
+    test('recoverActiveSession stop ends the orphaned timer and keeps the session', async () => {
+        const session = await service.startSession('proj-1', '/workspace/a');
+        await service.recoverActiveSession('stop');
+        assert.strictEqual(service.getActiveSession(), undefined);
+        const kept = service.getSessionsByProject('proj-1');
+        assert.strictEqual(kept.length, 1);
+        assert.strictEqual(kept[0].id, session.id);
+        assert.ok(kept[0].endTime);
+    });
+
     test('cleanupOldSessions removes old sessions', async () => {
         const state: TimeTrackingState = {
             sessionsByProject: {
