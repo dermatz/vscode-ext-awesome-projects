@@ -19,7 +19,7 @@ export class StatusBarManager implements vscode.Disposable {
             100
         );
         this._statusBarItem.command = 'awesome-projects.openTimeTrackingMenu';
-        this._statusBarItem.tooltip = 'Awesome Projects – Click to open project list';
+        this._statusBarItem.tooltip = 'Awesome Projects – Click for time tracking and the project list';
 
         this._disposables.push(
             vscode.workspace.onDidChangeWorkspaceFolders(() => this.update()),
@@ -91,7 +91,7 @@ export class StatusBarManager implements vscode.Disposable {
                 .replace(/\$\{name\}/g, projectName)
                 .replace(/\$\{parent\}/g, parentFolder)
                 .replace(/\$\{path\}/g, matchedProject.path);
-            this._statusBarItem.tooltip = 'Awesome Projects – Click to open project list';
+            this._statusBarItem.tooltip = 'Awesome Projects – Click for time tracking and the project list';
         }
 
         this._statusBarItem.show();

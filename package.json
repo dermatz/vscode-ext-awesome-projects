@@ -209,7 +209,7 @@
                 },
                 "remoteUrl": {
                   "type": "string",
-                  "description": "Remote repository URL (e.g. https://github.com/owner/repo). When set, the project opens via VS Code:'s Remote Repositories workflow."
+                  "description": "Remote repository URL (e.g. https://github.com/owner/repo). When set, the project opens via VS Code's Remote Repositories workflow."
                 },
                 "color": {
                   "type": "string",
