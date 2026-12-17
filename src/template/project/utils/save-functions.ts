@@ -82,18 +82,16 @@ export function getSaveFunctionsScript(): string {
         }
 
         function openProject(projectPath) {
-            const normalizedPath = projectPath.replace(/\\\\/g, '\\\\');
             window.vscodeApi.postMessage({
                 command: 'openProject',
-                projectPath: normalizedPath
+                projectPath: projectPath
             });
         }
 
         function openProjectNewWindow(projectPath) {
-            const normalizedPath = projectPath.replace(/\\\\/g, '\\\\');
             window.vscodeApi.postMessage({
                 command: 'openProjectNewWindow',
-                projectPath: normalizedPath
+                projectPath: projectPath
             });
         }
 
@@ -106,10 +104,9 @@ export function getSaveFunctionsScript(): string {
         }
 
         function openWorkspace(workspacePath) {
-            const normalizedPath = workspacePath.replace(/\\\\/g, '\\\\');
             window.vscodeApi.postMessage({
                 command: 'openWorkspace',
-                projectPath: normalizedPath
+                projectPath: workspacePath
             });
         }
 

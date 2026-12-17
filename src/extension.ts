@@ -25,10 +25,6 @@ export interface Project {
     timeSpentSeconds?: number;
 }
 
-/**
- * Activates the extension.
- * @param {vscode.ExtensionContext} context - The extension context.
- */
 async function recoverOrphanedSession(projectsProvider: ProjectsWebviewProvider): Promise<void> {
     const orphanedActive = projectsProvider.timeTrackingService.getActiveSession();
     // A recently updated timer is still being driven by another VS Code window, so there is nothing to recover
@@ -108,6 +104,10 @@ function registerWebviewMessageHandler(projectsProvider: ProjectsWebviewProvider
     });
 }
 
+/**
+ * Activates the extension.
+ * @param {vscode.ExtensionContext} context - The extension context.
+ */
 export async function activate(context: vscode.ExtensionContext) {
 
     // Migrate legacy settings and project data one after the other, so the two never write the configuration at the same time

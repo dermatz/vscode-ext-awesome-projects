@@ -19,7 +19,6 @@ export class TimeTrackingService implements vscode.Disposable {
     private _onDidChangeTimer = new vscode.EventEmitter<TimeTrackingEvent>();
     private _onDidChangeUiTimer = new vscode.EventEmitter<TimeTrackingEvent>();
     private _disposables: vscode.Disposable[] = [];
-    private _startStopPromise: Promise<TimeTrackingSession | TimeTrackingSession | undefined> | undefined;
     private _stateMutationPromise: Promise<void> = Promise.resolve();
     private _activeSessionWasStaleAtStartup = false;
 
@@ -639,17 +638,8 @@ export class TimeTrackingService implements vscode.Disposable {
         return next;
     }
 
-    private async _enqueueStartStop<T>(operation: () => Promise<T>): Promise<T> {
-        const promise = this._enqueueStateMutation(operation);
-        this._startStopPromise = promise.then(
-            result => result as unknown as TimeTrackingSession,
-            () => undefined as unknown as TimeTrackingSession
-        );
-        try {
-            return await promise;
-        } finally {
-            this._startStopPromise = undefined;
-        }
+    private _enqueueStartStop<T>(operation: () => Promise<T>): Promise<T> {
+        return this._enqueueStateMutation(operation);
     }
 
     /**

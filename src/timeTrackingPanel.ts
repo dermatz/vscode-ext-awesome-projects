@@ -177,9 +177,7 @@ export class TimeTrackingPanel {
 
         const rows = filtered.map(session => {
             const startDate = new Date(session.startTime);
-            const isActive = session.id === activeSessionId;
             const durationSeconds = getLiveDurationSeconds(session, state.activeSession);
-            const endTime = session.endTime || (isActive ? undefined : undefined);
             const branches = session.branchLog.map(b => b.branch).join(' → ');
             const durationFormatted = formatDuration(durationSeconds);
             const projectName = projectNameById.get(session.projectId) || session.projectId;
@@ -192,7 +190,7 @@ export class TimeTrackingPanel {
                 durationFormatted,
                 escapeCsvValue(branches),
                 session.startTime,
-                endTime || ''
+                session.endTime || ''
             ].join(',');
         });
 
