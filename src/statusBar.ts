@@ -28,6 +28,7 @@ export class StatusBarManager implements vscode.Disposable {
                     e.affectsConfiguration('awesomeProjects.statusBar.enabled') ||
                     e.affectsConfiguration('awesomeProjects.statusBar.format') ||
                     e.affectsConfiguration('awesomeProjects.showStatusBar') ||
+                    e.affectsConfiguration('awesomeProjects.timeTracking.statusBarEnabled') ||
                     e.affectsConfiguration('awesomeProjects.projects')
                 ) {
                     this.update();
@@ -72,7 +73,8 @@ export class StatusBarManager implements vscode.Disposable {
         }
 
         const activeSession = this._timeTrackingService?.getActiveSession();
-        const isTimerActive = activeSession?.projectId === matchedProject.id;
+        const showTimer = config.get<boolean>('timeTracking.statusBarEnabled', true);
+        const isTimerActive = showTimer && activeSession?.projectId === matchedProject.id;
 
         if (isTimerActive && this._timeTrackingService) {
             const fullSession = this._timeTrackingService.getActiveSessionFull();

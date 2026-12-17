@@ -60,4 +60,39 @@ suite('StatusBar Time Tracking Tests', () => {
             });
         }
     });
+
+    test('does not show the timer when timeTracking.statusBarEnabled is off', async () => {
+        const workspacePath = path.normalize('/workspace/b');
+        const config = vscode.workspace.getConfiguration('awesomeProjects');
+        const originalProjects = config.get('projects');
+        const originalSetting = config.inspect<boolean>('timeTracking.statusBarEnabled')?.globalValue;
+        await config.update('projects', [{
+            id: 'proj-2',
+            path: workspacePath,
+            name: 'Quiet Project'
+        }], vscode.ConfigurationTarget.Global);
+        await config.update('timeTracking.statusBarEnabled', false, vscode.ConfigurationTarget.Global);
+
+        await service.startSession('proj-2', workspacePath, 'Test Task');
+
+        const originalFolders = vscode.workspace.workspaceFolders;
+        Object.defineProperty(vscode.workspace, 'workspaceFolders', {
+            value: [{ uri: vscode.Uri.file(workspacePath) }],
+            configurable: true
+        });
+
+        try {
+            statusBar.update();
+            const statusBarItem = (statusBar as unknown as { _statusBarItem: { text: string } })._statusBarItem;
+            assert.ok(!statusBarItem.text.includes('$(watch)'));
+            assert.ok(statusBarItem.text.includes('Quiet Project'));
+        } finally {
+            Object.defineProperty(vscode.workspace, 'workspaceFolders', {
+                value: originalFolders,
+                configurable: true
+            });
+            await config.update('timeTracking.statusBarEnabled', originalSetting, vscode.ConfigurationTarget.Global);
+            await config.update('projects', originalProjects, vscode.ConfigurationTarget.Global);
+        }
+    });
 });
