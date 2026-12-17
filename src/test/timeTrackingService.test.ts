@@ -262,4 +262,26 @@ suite('TimeTrackingService Tests', () => {
         assert.strictEqual(service.getActiveSession(), undefined);
         assert.ok(service.getSessionsByProject('proj-1').find(s => s.id === session.id)?.endTime);
     });
+
+    test('time while the computer was asleep is not counted by the next tick', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.lastTickAt = Date.now() - 3 * 60 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+
+        (service as unknown as { _tick: () => void })._tick();
+        await new Promise(r => setTimeout(r, 300));
+
+        assert.ok(service.getActiveSession()!.accumulatedSeconds < 5);
+    });
+
+    test('stopping a timer after the computer was asleep does not add the sleep time', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.lastTickAt = Date.now() - 3 * 60 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+
+        const stopped = await service.stopSession();
+        assert.ok(stopped!.durationSeconds < 5);
+    });
 });

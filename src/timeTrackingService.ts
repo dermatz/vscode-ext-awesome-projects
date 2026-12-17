@@ -6,6 +6,7 @@ export const TIME_TRACKING_STATE_KEY = 'timeTrackingState';
 export const DEFAULT_TICK_INTERVAL_SECONDS = 10;
 export const DEFAULT_RETENTION_DAYS = 90;
 export const MAX_ACTIVE_SESSION_HOURS = 24;
+const MIN_TICK_GAP_MS = 60 * 1000;
 
 export interface TimeTrackingEvent {
     activeSession?: ActiveSession;
@@ -247,7 +248,7 @@ export class TimeTrackingService implements vscode.Disposable {
         }
 
         const now = Date.now();
-        const deltaMs = Math.max(0, now - state.activeSession.lastTickAt);
+        const deltaMs = this._getElapsedSinceLastTick(state.activeSession, now);
         const totalMs = state.activeSession.accumulatedMs + deltaMs;
         session.durationSeconds = Math.floor(totalMs / 1000);
         session.endTime = new Date().toISOString();
@@ -515,7 +516,7 @@ export class TimeTrackingService implements vscode.Disposable {
             }
 
             const now = Date.now();
-            const deltaMs = Math.max(0, now - state.activeSession.lastTickAt);
+            const deltaMs = this._getElapsedSinceLastTick(state.activeSession, now);
             state.activeSession.lastTickAt = now;
             state.activeSession.accumulatedMs += deltaMs;
             state.activeSession.accumulatedSeconds = Math.floor(state.activeSession.accumulatedMs / 1000);
@@ -583,6 +584,18 @@ export class TimeTrackingService implements vscode.Disposable {
             }
             session.durationSeconds = patch.durationSeconds;
         }
+    }
+
+    /**
+     * Time since the last tick. A gap much longer than the tick interval means the computer
+     * was asleep or VS Code was frozen, so that time is not counted as working time.
+     */
+    private _getElapsedSinceLastTick(active: ActiveSession, now: number): number {
+        const elapsedMs = Math.max(0, now - active.lastTickAt);
+        const intervalSeconds = vscode.workspace.getConfiguration('awesomeProjects')
+            .get<number>('timeTracking.tickIntervalSeconds', DEFAULT_TICK_INTERVAL_SECONDS);
+        const maxGapMs = Math.max(MIN_TICK_GAP_MS, intervalSeconds * 3 * 1000);
+        return elapsedMs > maxGapMs ? 0 : elapsedMs;
     }
 
     private _hasRunTooLong(active: ActiveSession, session: TimeTrackingSession, now: number): boolean {
