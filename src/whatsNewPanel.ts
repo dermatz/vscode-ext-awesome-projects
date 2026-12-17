@@ -84,7 +84,7 @@ function getChangeTypeClass(type: string): string {
     return 'type-other';
 }
 
-interface VersionChange {
+export interface VersionChange {
     version: string;
     date?: string;
     changes: { [type: string]: string[] };
@@ -98,7 +98,7 @@ async function loadPanelCss(context: vscode.ExtensionContext, fileName: string):
     }
 }
 
-function renderVersionSections(versionChanges: VersionChange[]): string {
+export function renderVersionSections(versionChanges: VersionChange[]): string {
     return versionChanges.map((version, index) => {
         const isLatest = index === 0;
         const typeSections = Object.entries(version.changes).map(([type, changes]) => `
@@ -113,7 +113,7 @@ function renderVersionSections(versionChanges: VersionChange[]): string {
             </div>
         `).join('');
 
-        const timeTrackingHighlight = isLatest && version.version === '0.31.0'
+        const timeTrackingHighlight = version.version === '0.31.0'
             ? getTimeTrackingHighlightHtml()
             : '';
 
