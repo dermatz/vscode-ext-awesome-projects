@@ -3,6 +3,7 @@ import * as path from 'path';
 import { promises as fsPromises } from 'fs';
 import { getChangesSinceLastTag } from './utils/changelogParser';
 import { loadResourceFile } from './template/utils/resourceLoader';
+import { escHtml } from './template/utils/escaping';
 
 interface PackageJson {
     version: string;
@@ -104,7 +105,7 @@ function renderVersionSections(versionChanges: VersionChange[]): string {
             <div class="whats-new-type ${getChangeTypeClass(type)}">
                 <h4 class="whats-new-type-title">
                     ${getChangeTypeIcon(type)}
-                    ${type}
+                    ${escHtml(type)}
                 </h4>
                 <ul class="whats-new-list">
                     ${changes.map(change => `<li>${change}</li>`).join('')}
