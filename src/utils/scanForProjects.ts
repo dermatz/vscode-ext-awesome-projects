@@ -4,18 +4,6 @@ import * as path from 'path';
 import { Project } from '../extension';
 import { getProjectId } from '../template/project/utils/project-id';
 
-// Cache for configuration to avoid repeated calls
-let _cachedConfiguration: vscode.WorkspaceConfiguration | undefined;
-let _configurationLoaded = false;
-
-function getCachedConfiguration(): vscode.WorkspaceConfiguration {
-    if (!_configurationLoaded || !_cachedConfiguration) {
-        _cachedConfiguration = vscode.workspace.getConfiguration('awesomeProjects');
-        _configurationLoaded = true;
-    }
-    return _cachedConfiguration;
-}
-
 export interface ScannedProject {
     path: string;
     /** Relative path from the scan root to the project's parent folder.
@@ -83,8 +71,7 @@ export async function scanForGitProjects(startPath: string, maxDepth: number = 5
 }
 
 export async function addScannedProjects(scannedProjects: ScannedProject[]): Promise<void> {
-    const configuration = getCachedConfiguration();
-    const existingProjects: Project[] = configuration.get('projects') || [];
+    const existingProjects: Project[] = vscode.workspace.getConfiguration('awesomeProjects').get('projects') || [];
 
     // Filter out already existing projects (by exact path or by same name in same group)
     const newProjects = scannedProjects.filter(sp => {
@@ -142,16 +129,16 @@ export async function addScannedProjects(scannedProjects: ScannedProject[]): Pro
         };
     });
 
-    // Add to configuration
+    // Re-read the projects: they may have changed while the selection dialog was open (e.g. tracked time)
+    const configuration = vscode.workspace.getConfiguration('awesomeProjects');
+    const latestProjects: Project[] = configuration.get('projects') || [];
+    const freshProjectsToAdd = projectsToAdd.filter(np => !latestProjects.some(p => p.path === np.path));
+
     await configuration.update(
         'projects',
-        [...existingProjects, ...projectsToAdd],
+        [...latestProjects, ...freshProjectsToAdd],
         vscode.ConfigurationTarget.Global
     );
 
-    // Invalidate cache after update
-    _configurationLoaded = false;
-    _cachedConfiguration = undefined;
-
-    vscode.window.showInformationMessage(`Added ${projectsToAdd.length} new projects`);
+    vscode.window.showInformationMessage(`Added ${freshProjectsToAdd.length} new projects`);
 }
