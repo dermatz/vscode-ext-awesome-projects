@@ -121,6 +121,9 @@ export async function activate(context: vscode.ExtensionContext) {
     // so the extension activation is not blocked waiting for user input.
     recoverOrphanedSession(projectsProvider).catch(err => console.error('Error recovering time tracking session:', err));
 
+    // Apply the configured history retention (removes only the detailed old sessions, totals stay)
+    projectsProvider.timeTrackingService.cleanupOldSessions().catch(err => console.error('Error cleaning up old time tracking sessions:', err));
+
     const configuration = vscode.workspace.getConfiguration('awesomeProjects');
 
     // Keep the view title context in sync with the hideMissing setting

@@ -617,8 +617,9 @@ export class TimeTrackingService implements vscode.Disposable {
     }
 
     /**
-     * Removes sessions older than the configured retention days and adds their
-     * duration to the project's aggregated time.
+     * Removes the detailed history of sessions older than the configured retention days.
+     * Their duration was already added to the project's aggregated time when they were
+     * stopped, so the total stays untouched.
      */
     public async cleanupOldSessions(retentionDays?: number): Promise<void> {
         return this._enqueueStateMutation(async () => {
@@ -641,7 +642,6 @@ export class TimeTrackingService implements vscode.Disposable {
                     }
                     const sessionDate = new Date(session.startTime);
                     if (sessionDate < cutoff) {
-                        await this.addTimeToProject(session.projectId, session.durationSeconds);
                         changed = true;
                     } else {
                         keep.push(session);

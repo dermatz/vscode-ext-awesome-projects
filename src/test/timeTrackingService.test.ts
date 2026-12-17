@@ -165,6 +165,25 @@ suite('TimeTrackingService Tests', () => {
         resumedService.dispose();
     });
 
+    test('cleanupOldSessions does not add the removed time to the project total a second time', async () => {
+        const oldStart = Date.now() - 100 * 24 * 60 * 60 * 1000;
+        await service.addSession('proj-1', {
+            title: 'Old',
+            startTime: new Date(oldStart).toISOString(),
+            endTime: new Date(oldStart + 3600 * 1000).toISOString(),
+            durationSeconds: 3600
+        });
+
+        let addedSeconds = 0;
+        service.addTimeToProject = async (_projectId: string, seconds: number) => {
+            addedSeconds += seconds;
+        };
+        await service.cleanupOldSessions(30);
+
+        assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+        assert.strictEqual(addedSeconds, 0);
+    });
+
     test('cleanupOldSessions never deletes active session', async () => {
         const session = await service.startSession('proj-1', '/workspace/a');
         session.startTime = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString();
