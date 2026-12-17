@@ -22,6 +22,8 @@ export interface ActiveSession {
     workspaceFolderPath: string;
     lastBranch: string;
     lastTickAt: number;
+    /** When the current uninterrupted run began (start or continue). Missing in data saved by older versions. */
+    runStartedAt?: number;
     accumulatedSeconds: number;
     accumulatedMs: number;
 }

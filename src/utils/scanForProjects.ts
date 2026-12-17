@@ -4,18 +4,6 @@ import * as path from 'path';
 import { Project } from '../extension';
 import { getProjectId } from '../template/project/utils/project-id';
 
-// Cache for configuration to avoid repeated calls
-let _cachedConfiguration: vscode.WorkspaceConfiguration | undefined;
-let _configurationLoaded = false;
-
-function getCachedConfiguration(): vscode.WorkspaceConfiguration {
-    if (!_configurationLoaded || !_cachedConfiguration) {
-        _cachedConfiguration = vscode.workspace.getConfiguration('awesomeProjects');
-        _configurationLoaded = true;
-    }
-    return _cachedConfiguration;
-}
-
 export interface ScannedProject {
     path: string;
     /** Relative path from the scan root to the project's parent folder.
@@ -29,8 +17,7 @@ interface DirectoryEntry {
     isValid: boolean;
 }
 
-async function readDirectoryEntries(dir: string): Promise<DirectoryEntry[]> {
-    const files = await fs.promises.readdir(dir);
+async function readDirectoryEntries(dir: string, files: string[]): Promise<DirectoryEntry[]> {
     const statPromises = files.map(async (file) => {
         const filePath = path.join(dir, file);
         try {
@@ -56,7 +43,17 @@ async function scanDirectory(
         return;
     }
 
-    const files = await fs.promises.readdir(dir);
+    let files: string[];
+    try {
+        files = await fs.promises.readdir(dir);
+    } catch (err) {
+        // The folder the user picked must be readable; unreadable subfolders are simply skipped
+        if (depth === 0) {
+            throw err;
+        }
+        console.log(`Skipping unreadable folder ${dir}:`, err);
+        return;
+    }
 
     if (files.includes('.git')) {
         const parentRelative = path.relative(startPath, path.dirname(dir));
@@ -65,7 +62,7 @@ async function scanDirectory(
         return;
     }
 
-    const entries = await readDirectoryEntries(dir);
+    const entries = await readDirectoryEntries(dir, files);
     const normalizedExcludePatterns = excludePatterns.map(p => p.toLowerCase());
     const validDirectories = entries.filter(entry => entry.isValid && !normalizedExcludePatterns.includes(entry.file.toLowerCase()));
     const batchSize = 10;
@@ -83,15 +80,14 @@ export async function scanForGitProjects(startPath: string, maxDepth: number = 5
 }
 
 export async function addScannedProjects(scannedProjects: ScannedProject[]): Promise<void> {
-    const configuration = getCachedConfiguration();
-    const existingProjects: Project[] = configuration.get('projects') || [];
+    const existingProjects: Project[] = vscode.workspace.getConfiguration('awesomeProjects').get('projects') || [];
 
     // Filter out already existing projects (by exact path or by same name in same group)
     const newProjects = scannedProjects.filter(sp => {
         if (existingProjects.some(p => p.path === sp.path)) {
             return false; // exact path duplicate
         }
-        const spName = (sp.path.split('/').pop() || sp.path).toLowerCase();
+        const spName = (path.basename(sp.path) || sp.path).toLowerCase();
         const spGroup = sp.group || '';
         if (existingProjects.some(p => p.name.toLowerCase() === spName && (p.group || '') === spGroup)) {
             return false; // same name in same group
@@ -106,7 +102,7 @@ export async function addScannedProjects(scannedProjects: ScannedProject[]): Pro
 
     // Mark entries whose name already exists in a different location/group
     const quickPickItems = newProjects.map(sp => {
-        const label = sp.path.split('/').pop() || sp.path;
+        const label = path.basename(sp.path) || sp.path;
         const spName = label.toLowerCase();
         const nameExistsElsewhere = existingProjects.some(
             p => p.name.toLowerCase() === spName
@@ -142,16 +138,16 @@ export async function addScannedProjects(scannedProjects: ScannedProject[]): Pro
         };
     });
 
-    // Add to configuration
+    // Re-read the projects: they may have changed while the selection dialog was open (e.g. tracked time)
+    const configuration = vscode.workspace.getConfiguration('awesomeProjects');
+    const latestProjects: Project[] = configuration.get('projects') || [];
+    const freshProjectsToAdd = projectsToAdd.filter(np => !latestProjects.some(p => p.path === np.path));
+
     await configuration.update(
         'projects',
-        [...existingProjects, ...projectsToAdd],
+        [...latestProjects, ...freshProjectsToAdd],
         vscode.ConfigurationTarget.Global
     );
 
-    // Invalidate cache after update
-    _configurationLoaded = false;
-    _cachedConfiguration = undefined;
-
-    vscode.window.showInformationMessage(`Added ${projectsToAdd.length} new projects`);
+    vscode.window.showInformationMessage(`Added ${freshProjectsToAdd.length} new projects`);
 }

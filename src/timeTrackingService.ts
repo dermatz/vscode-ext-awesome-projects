@@ -6,10 +6,10 @@ export const TIME_TRACKING_STATE_KEY = 'timeTrackingState';
 export const DEFAULT_TICK_INTERVAL_SECONDS = 10;
 export const DEFAULT_RETENTION_DAYS = 90;
 export const MAX_ACTIVE_SESSION_HOURS = 24;
+const MIN_TICK_GAP_MS = 60 * 1000;
 
 export interface TimeTrackingEvent {
     activeSession?: ActiveSession;
-    sessions: TimeTrackingSession[];
 }
 
 export class TimeTrackingService implements vscode.Disposable {
@@ -19,8 +19,8 @@ export class TimeTrackingService implements vscode.Disposable {
     private _onDidChangeTimer = new vscode.EventEmitter<TimeTrackingEvent>();
     private _onDidChangeUiTimer = new vscode.EventEmitter<TimeTrackingEvent>();
     private _disposables: vscode.Disposable[] = [];
-    private _startStopPromise: Promise<TimeTrackingSession | TimeTrackingSession | undefined> | undefined;
     private _stateMutationPromise: Promise<void> = Promise.resolve();
+    private _activeSessionWasStaleAtStartup = false;
 
     public readonly onDidChangeTimer = this._onDidChangeTimer.event;
     public readonly onDidChangeUiTimer = this._onDidChangeUiTimer.event;
@@ -32,6 +32,7 @@ export class TimeTrackingService implements vscode.Disposable {
 
         const state = this.getState();
         if (state.activeSession) {
+            this._activeSessionWasStaleAtStartup = Date.now() - state.activeSession.lastTickAt > this._getMaxTickGapMs();
             const session = this._findSession(state, state.activeSession.sessionId);
             if (session) {
                 state.activeSession.accumulatedSeconds = session.durationSeconds;
@@ -63,16 +64,7 @@ export class TimeTrackingService implements vscode.Disposable {
     }
 
     private _emitChange(state: TimeTrackingState): void {
-        this._onDidChangeTimer.fire({
-            activeSession: state.activeSession,
-            sessions: this._flattenSessions(state)
-        });
-    }
-
-    private _flattenSessions(state: TimeTrackingState): TimeTrackingSession[] {
-        return Object.values(state.sessionsByProject).flat().sort(
-            (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
-        );
+        this._onDidChangeTimer.fire({ activeSession: state.activeSession });
     }
 
     private _generateId(): string {
@@ -163,6 +155,7 @@ export class TimeTrackingService implements vscode.Disposable {
             workspaceFolderPath,
             lastBranch: branch,
             lastTickAt: Date.now(),
+            runStartedAt: Date.now(),
             accumulatedSeconds: 0,
             accumulatedMs: 0
         };
@@ -216,6 +209,7 @@ export class TimeTrackingService implements vscode.Disposable {
             workspaceFolderPath: this._getWorkspaceFolderPathForProject(session.projectId),
             lastBranch: session.branchLog[session.branchLog.length - 1]?.branch || 'Unknown, no GIT branch found',
             lastTickAt: Date.now(),
+            runStartedAt: Date.now(),
             accumulatedSeconds: session.durationSeconds,
             accumulatedMs: session.durationSeconds * 1000
         };
@@ -245,7 +239,7 @@ export class TimeTrackingService implements vscode.Disposable {
         }
 
         const now = Date.now();
-        const deltaMs = Math.max(0, now - state.activeSession.lastTickAt);
+        const deltaMs = this._getElapsedSinceLastTick(state.activeSession, now);
         const totalMs = state.activeSession.accumulatedMs + deltaMs;
         session.durationSeconds = Math.floor(totalMs / 1000);
         session.endTime = new Date().toISOString();
@@ -304,6 +298,10 @@ export class TimeTrackingService implements vscode.Disposable {
 
         const startTime = session.startTime || nowIso;
         const endTime = session.endTime;
+        this._assertValidDate(startTime, 'Start time');
+        if (endTime) {
+            this._assertValidDate(endTime, 'End time');
+        }
         if (endTime && new Date(endTime) < new Date(startTime)) {
             throw new Error('End time cannot be before start time.');
         }
@@ -313,9 +311,7 @@ export class TimeTrackingService implements vscode.Disposable {
             : (endTime
                 ? Math.max(0, Math.floor((new Date(endTime).getTime() - new Date(startTime).getTime()) / 1000))
                 : 0);
-        if (durationSeconds < 0) {
-            throw new Error('Duration cannot be negative.');
-        }
+        this._assertValidDuration(durationSeconds);
 
         const branchLog: BranchChange[] = [{ branch, changedAt: startTime }];
 
@@ -355,8 +351,11 @@ export class TimeTrackingService implements vscode.Disposable {
 
             this._ensureCanEditActiveSession(state, sessionId, patch);
             const oldDuration = session.durationSeconds;
-            this._applySessionPatch(session, patch);
-            this._validateSessionTimes(session);
+            // Validate on a copy so an invalid patch never leaves a half-edited session in the stored state
+            const candidate: TimeTrackingSession = { ...session };
+            this._applySessionPatch(candidate, patch);
+            this._validateSessionTimes(candidate);
+            Object.assign(session, candidate);
             session.updatedAt = new Date().toISOString();
 
             const durationDelta = session.durationSeconds - oldDuration;
@@ -382,7 +381,26 @@ export class TimeTrackingService implements vscode.Disposable {
         }
     }
 
+    private _assertValidDate(value: string, label: string): void {
+        if (Number.isNaN(new Date(value).getTime())) {
+            throw new Error(`${label} is not a valid date.`);
+        }
+    }
+
+    private _assertValidDuration(seconds: number): void {
+        if (!Number.isFinite(seconds)) {
+            throw new Error('Duration must be a number.');
+        }
+        if (seconds < 0) {
+            throw new Error('Duration cannot be negative.');
+        }
+    }
+
     private _validateSessionTimes(session: TimeTrackingSession): void {
+        this._assertValidDate(session.startTime, 'Start time');
+        if (session.endTime) {
+            this._assertValidDate(session.endTime, 'End time');
+        }
         if (session.endTime && new Date(session.endTime) < new Date(session.startTime)) {
             throw new Error('End time cannot be before start time.');
         }
@@ -417,16 +435,18 @@ export class TimeTrackingService implements vscode.Disposable {
      */
     public async clearAllSessions(projectId: string): Promise<number> {
         return this._enqueueStateMutation(async () => {
-        const state = this.getState();
-        const sessions = state.sessionsByProject[projectId];
-        if (!sessions || sessions.length === 0) {
+        const initialSessions = this.getState().sessionsByProject[projectId];
+        if (!initialSessions || initialSessions.length === 0) {
             return 0;
         }
 
-        if (state.activeSession?.projectId === projectId) {
-            await this.stopSession(projectId);
+        if (this.getState().activeSession?.projectId === projectId) {
+            // Must not go through the public stopSession(): it enqueues on this very queue and would wait for us forever.
+            await this._doStopSession(projectId);
         }
 
+        const state = this.getState();
+        const sessions = state.sessionsByProject[projectId] || [];
         const totalSeconds = sessions.reduce((sum, s) => sum + s.durationSeconds, 0);
         state.sessionsByProject[projectId] = [];
         await this.addTimeToProject(projectId, -totalSeconds);
@@ -496,10 +516,7 @@ export class TimeTrackingService implements vscode.Disposable {
             this._stopUiTick();
             return;
         }
-        this._onDidChangeUiTimer.fire({
-            activeSession: state.activeSession,
-            sessions: this._flattenSessions(state)
-        });
+        this._onDidChangeUiTimer.fire({ activeSession: state.activeSession });
     }
 
     private _tick(): void {
@@ -511,16 +528,14 @@ export class TimeTrackingService implements vscode.Disposable {
             }
 
             const now = Date.now();
-            const deltaMs = Math.max(0, now - state.activeSession.lastTickAt);
+            const deltaMs = this._getElapsedSinceLastTick(state.activeSession, now);
             state.activeSession.lastTickAt = now;
             state.activeSession.accumulatedMs += deltaMs;
             state.activeSession.accumulatedSeconds = Math.floor(state.activeSession.accumulatedMs / 1000);
 
             const session = this._findSession(state, state.activeSession.sessionId);
             if (session) {
-                const sessionStart = new Date(session.startTime).getTime();
-                const maxAgeMs = MAX_ACTIVE_SESSION_HOURS * 60 * 60 * 1000;
-                if (now - sessionStart > maxAgeMs) {
+                if (this._hasRunTooLong(state.activeSession, session, now)) {
                     await this._doStopSession();
                     void vscode.window.showInformationMessage(
                         `Timer stopped automatically after running for more than ${MAX_ACTIVE_SESSION_HOURS} hours.`
@@ -576,11 +591,38 @@ export class TimeTrackingService implements vscode.Disposable {
             session.endTime = patch.endTime;
         }
         if (patch.durationSeconds !== undefined) {
-            if (patch.durationSeconds < 0) {
-                throw new Error('Duration cannot be negative.');
-            }
+            this._assertValidDuration(patch.durationSeconds);
             session.durationSeconds = patch.durationSeconds;
         }
+    }
+
+    /**
+     * Time since the last tick. A gap much longer than the tick interval means the computer
+     * was asleep or VS Code was frozen, so that time is not counted as working time.
+     */
+    private _getElapsedSinceLastTick(active: ActiveSession, now: number): number {
+        const elapsedMs = Math.max(0, now - active.lastTickAt);
+        return elapsedMs > this._getMaxTickGapMs() ? 0 : elapsedMs;
+    }
+
+    private _getMaxTickGapMs(): number {
+        const intervalSeconds = vscode.workspace.getConfiguration('awesomeProjects')
+            .get<number>('timeTracking.tickIntervalSeconds', DEFAULT_TICK_INTERVAL_SECONDS);
+        return Math.max(MIN_TICK_GAP_MS, intervalSeconds * 3 * 1000);
+    }
+
+    /**
+     * True if a timer was found running at startup whose last update is long ago, i.e. no
+     * VS Code window was driving it anymore (crash or forced quit). False when another window
+     * is still keeping the timer alive.
+     */
+    public wasActiveSessionOrphanedAtStartup(): boolean {
+        return this._activeSessionWasStaleAtStartup;
+    }
+
+    private _hasRunTooLong(active: ActiveSession, session: TimeTrackingSession, now: number): boolean {
+        const runStart = active.runStartedAt ?? new Date(session.startTime).getTime();
+        return now - runStart > MAX_ACTIVE_SESSION_HOURS * 60 * 60 * 1000;
     }
 
     private _getWorkspaceFolderPathForProject(projectId: string): string {
@@ -596,22 +638,14 @@ export class TimeTrackingService implements vscode.Disposable {
         return next;
     }
 
-    private async _enqueueStartStop<T>(operation: () => Promise<T>): Promise<T> {
-        const promise = this._enqueueStateMutation(operation);
-        this._startStopPromise = promise.then(
-            result => result as unknown as TimeTrackingSession,
-            () => undefined as unknown as TimeTrackingSession
-        );
-        try {
-            return await promise;
-        } finally {
-            this._startStopPromise = undefined;
-        }
+    private _enqueueStartStop<T>(operation: () => Promise<T>): Promise<T> {
+        return this._enqueueStateMutation(operation);
     }
 
     /**
-     * Removes sessions older than the configured retention days and adds their
-     * duration to the project's aggregated time.
+     * Removes the detailed history of sessions older than the configured retention days.
+     * Their duration was already added to the project's aggregated time when they were
+     * stopped, so the total stays untouched.
      */
     public async cleanupOldSessions(retentionDays?: number): Promise<void> {
         return this._enqueueStateMutation(async () => {
@@ -634,7 +668,6 @@ export class TimeTrackingService implements vscode.Disposable {
                     }
                     const sessionDate = new Date(session.startTime);
                     if (sessionDate < cutoff) {
-                        await this.addTimeToProject(session.projectId, session.durationSeconds);
                         changed = true;
                     } else {
                         keep.push(session);
@@ -672,9 +705,7 @@ export class TimeTrackingService implements vscode.Disposable {
 
             if (action === 'resume') {
                 const now = Date.now();
-                const sessionStart = new Date(session.startTime).getTime();
-                const maxAgeMs = MAX_ACTIVE_SESSION_HOURS * 60 * 60 * 1000;
-                if (now - sessionStart > maxAgeMs) {
+                if (this._hasRunTooLong(state.activeSession, session, now)) {
                     await this._doStopSession();
                     void vscode.window.showInformationMessage(
                         `Timer stopped automatically after running for more than ${MAX_ACTIVE_SESSION_HOURS} hours.`
@@ -687,7 +718,7 @@ export class TimeTrackingService implements vscode.Disposable {
                 await this._setState(state);
                 this._startTick();
             } else if (action === 'stop') {
-                await this.stopSession();
+                await this._doStopSession();
             } else if (action === 'discard') {
                 state.activeSession = undefined;
                 const sessions = state.sessionsByProject[session.projectId] || [];

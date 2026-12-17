@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { gitIcons, getGitServiceType } from './gitIcons';
 import { safeUrl, escAttr, escHtml } from '../../utils/escaping';
+import { convertGitUrlToHttps, parseRemoteUrl } from '../../../utils/gitUrl';
 
 // Cache for git config data with file modification time tracking
 interface GitCacheEntry {
@@ -20,31 +21,6 @@ interface SubmoduleCacheEntry {
 const gitConfigCache = new Map<string, GitCacheEntry>();
 const submoduleCache = new Map<string, SubmoduleCacheEntry>();
 
-function convertGitUrlToHttps(gitUrl: string): string {
-    gitUrl = gitUrl.trim().replace(/\.git$/, '');
-
-    // Handle SSH URLs
-    if (gitUrl.startsWith('git@')) {
-        const match = gitUrl.match(/git@([^:]+):(.+)/);
-        if (match) {
-            const [, host, path] = match;
-            return `https://${host}/${path}`;
-        }
-    }
-
-    // Handle git:// protocol
-    if (gitUrl.startsWith('git://')) {
-        return gitUrl.replace(/^git:\/\//, 'https://');
-    }
-
-    // Handle HTTPS URLs - already in correct format
-    if (gitUrl.startsWith('https://')) {
-        return gitUrl;
-    }
-
-    return gitUrl;
-}
-
 async function getCachedGitConfig(gitConfigPath: string): Promise<GitCacheEntry | null> {
     try {
         const stat = await fs.promises.stat(gitConfigPath);
@@ -57,15 +33,15 @@ async function getCachedGitConfig(gitConfigPath: string): Promise<GitCacheEntry 
 
         // Read and cache new content
         const content = await fs.promises.readFile(gitConfigPath, 'utf8');
-        const urlMatch = content.match(/url = (.*)/);
+        const remoteUrl = parseRemoteUrl(content);
 
         const entry: GitCacheEntry = {
             content,
             mtime: stat.mtimeMs
         };
 
-        if (urlMatch && urlMatch[1]) {
-            const httpsUrl = convertGitUrlToHttps(urlMatch[1].trim());
+        if (remoteUrl) {
+            const httpsUrl = convertGitUrlToHttps(remoteUrl);
             entry.url = httpsUrl;
             entry.serviceType = getGitServiceType(httpsUrl);
         }

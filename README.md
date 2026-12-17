@@ -143,7 +143,7 @@ Projects are stored in VS Code settings and can be edited directly or managed th
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `awesomeProjects.appearance.useFavicons` | `boolean` | `true` | Show favicons next to environment URLs |
+| `awesomeProjects.appearance.useFavicons` | `boolean` | `true` | Show project icons loaded via Google's favicon service. The domain of a project's URL is sent to Google for this; turn it off to keep your project domains private |
 | `awesomeProjects.appearance.quickActionButtonDisplay` | `string` | `"hover"` | When to show quick action buttons: `always`, `hover`, or `hidden` |
 
 #### Groups
@@ -175,7 +175,7 @@ Projects are stored in VS Code settings and can be edited directly or managed th
 | `awesomeProjects.timeTracking.tickIntervalSeconds` | `number` | `10` | How often the running timer is updated (1–300 seconds) |
 | `awesomeProjects.timeTracking.statusBarEnabled` | `boolean` | `true` | Show the active timer in the status bar |
 | `awesomeProjects.timeTracking.badgeEnabled` | `boolean` | `true` | Show a badge on the extension icon while a timer is running |
-| `awesomeProjects.timeTracking.retentionDays` | `number` | `90` | Days to keep individual sessions before aggregating them |
+| `awesomeProjects.timeTracking.retentionDays` | `number` | `90` | Days to keep individual sessions in the history. Older sessions are removed, the total time per project is kept |
 | `awesomeProjects.timeTracking.extractTicketIdFromBranch` | `boolean` | `true` | Use ticket IDs from branch names as session titles |
 | `awesomeProjects.timeTracking.ticketIdPattern` | `string` | `"[A-Z]{2,}-\\d+"` | Regex for extracting ticket IDs from branch names |
 | `awesomeProjects.timeTracking.weekStartsOn` | `string` | `"sunday"` | First day of the week for the *This Week* report |

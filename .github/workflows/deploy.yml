@@ -24,9 +24,11 @@ jobs:
 
       - name: Publish to VS Code Marketplace
         uses: nick-fields/retry@v3
+        env:
+          VSCE_PAT: ${{ secrets.vsce_token }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: npx @vscode/vsce publish --pat ${{ secrets.vsce_token }}
+          command: npx @vscode/vsce publish
 

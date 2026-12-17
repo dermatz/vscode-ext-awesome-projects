@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { escAttr } from '../template/utils/escaping';
 
 interface VersionChanges {
     version: string;
@@ -57,7 +58,8 @@ export function getChangesSinceLastTag(context: any): VersionChanges[] {
                 changes[currentType] = [];
             } else if (/^\s*[-*] /.test(line) && currentType) {
                 const changeText = line.trim().substring(2);
-                changes[currentType].push(convertMarkdownLinksToHtml(changeText));
+                // Escape first so only the links and code spans created below can contain markup
+                changes[currentType].push(convertMarkdownLinksToHtml(escAttr(changeText)));
             }
         }
 

@@ -7,7 +7,15 @@ suite('TimeTrackingService Tests', () => {
     let context: vscode.ExtensionContext;
     let service: TimeTrackingService;
 
-    setup(() => {
+    const configTarget = vscode.ConfigurationTarget.Global;
+    let originalProjects: unknown;
+
+    setup(async () => {
+        // addSession only accepts projects that exist in the settings
+        const config = vscode.workspace.getConfiguration('awesomeProjects');
+        originalProjects = config.inspect('projects')?.globalValue;
+        await config.update('projects', [{ id: 'proj-1', name: 'Project 1', path: '/workspace/a' }], configTarget);
+
         const globalState = new Map<string, unknown>();
         context = {
             globalState: {
@@ -22,8 +30,9 @@ suite('TimeTrackingService Tests', () => {
         service.addTimeToProject = async () => {};
     });
 
-    teardown(() => {
+    teardown(async () => {
         service.dispose();
+        await vscode.workspace.getConfiguration('awesomeProjects').update('projects', originalProjects, configTarget);
     });
 
     test('startSession creates a session with branch log', async () => {
@@ -71,6 +80,28 @@ suite('TimeTrackingService Tests', () => {
         await service.recoverActiveSession('discard');
         assert.strictEqual(service.getActiveSession(), undefined);
         assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+    });
+
+    test('clearAllSessions stops the running timer of that project instead of hanging', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const cleared = await service.clearAllSessions('proj-1');
+        assert.strictEqual(cleared, 1);
+        assert.strictEqual(service.getActiveSession(), undefined);
+        assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+
+        // The queue must still be usable afterwards
+        const next = await service.startSession('proj-1', '/workspace/a');
+        assert.strictEqual(service.getActiveSession()?.sessionId, next.id);
+    });
+
+    test('recoverActiveSession stop ends the orphaned timer and keeps the session', async () => {
+        const session = await service.startSession('proj-1', '/workspace/a');
+        await service.recoverActiveSession('stop');
+        assert.strictEqual(service.getActiveSession(), undefined);
+        const kept = service.getSessionsByProject('proj-1');
+        assert.strictEqual(kept.length, 1);
+        assert.strictEqual(kept[0].id, session.id);
+        assert.ok(kept[0].endTime);
     });
 
     test('cleanupOldSessions removes old sessions', async () => {
@@ -143,6 +174,25 @@ suite('TimeTrackingService Tests', () => {
         resumedService.dispose();
     });
 
+    test('cleanupOldSessions does not add the removed time to the project total a second time', async () => {
+        const oldStart = Date.now() - 100 * 24 * 60 * 60 * 1000;
+        await service.addSession('proj-1', {
+            title: 'Old',
+            startTime: new Date(oldStart).toISOString(),
+            endTime: new Date(oldStart + 3600 * 1000).toISOString(),
+            durationSeconds: 3600
+        });
+
+        let addedSeconds = 0;
+        service.addTimeToProject = async (_projectId: string, seconds: number) => {
+            addedSeconds += seconds;
+        };
+        await service.cleanupOldSessions(30);
+
+        assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+        assert.strictEqual(addedSeconds, 0);
+    });
+
     test('cleanupOldSessions never deletes active session', async () => {
         const session = await service.startSession('proj-1', '/workspace/a');
         session.startTime = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString();
@@ -191,5 +241,109 @@ suite('TimeTrackingService Tests', () => {
         assert.ok(continued);
         assert.strictEqual(service.getActiveSession()?.workspaceFolderPath, expectedPath);
         assert.strictEqual(service.getActiveSession()?.projectId, 'proj-continue-path');
+    });
+
+    test('continuing a session that started more than 24h ago is not stopped by the next tick', async () => {
+        const longAgo = Date.now() - 48 * 60 * 60 * 1000;
+        const session = await service.addSession('proj-1', {
+            title: 'Old work',
+            startTime: new Date(longAgo).toISOString(),
+            endTime: new Date(longAgo + 60 * 60 * 1000).toISOString(),
+            durationSeconds: 3600
+        });
+
+        await service.continueSession({ sessionId: session.id });
+        (service as unknown as { _tick: () => void })._tick();
+        await new Promise(r => setTimeout(r, 300));
+
+        assert.strictEqual(service.getActiveSession()?.sessionId, session.id);
+    });
+
+    test('a timer that has been running for more than 24h is stopped automatically', async () => {
+        const session = await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.runStartedAt = Date.now() - 25 * 60 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+
+        (service as unknown as { _tick: () => void })._tick();
+        await new Promise(r => setTimeout(r, 300));
+
+        assert.strictEqual(service.getActiveSession(), undefined);
+        assert.ok(service.getSessionsByProject('proj-1').find(s => s.id === session.id)?.endTime);
+    });
+
+    test('time while the computer was asleep is not counted by the next tick', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.lastTickAt = Date.now() - 3 * 60 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+
+        (service as unknown as { _tick: () => void })._tick();
+        await new Promise(r => setTimeout(r, 300));
+
+        assert.ok(service.getActiveSession()!.accumulatedSeconds < 5);
+    });
+
+    test('stopping a timer after the computer was asleep does not add the sleep time', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.lastTickAt = Date.now() - 3 * 60 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+
+        const stopped = await service.stopSession();
+        assert.ok(stopped!.durationSeconds < 5);
+    });
+
+    test('a timer that another window is still updating is not reported as orphaned at startup', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        service.dispose();
+
+        const secondWindow = new TimeTrackingService(context);
+        assert.strictEqual(secondWindow.wasActiveSessionOrphanedAtStartup(), false);
+        secondWindow.dispose();
+    });
+
+    test('a timer that stopped updating long ago is reported as orphaned at startup', async () => {
+        await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.lastTickAt = Date.now() - 10 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+        service.dispose();
+
+        const restarted = new TimeTrackingService(context);
+        assert.strictEqual(restarted.wasActiveSessionOrphanedAtStartup(), true);
+        restarted.dispose();
+    });
+
+    test('addSession rejects invalid dates and durations instead of corrupting the totals', async () => {
+        await assert.rejects(
+            service.addSession('proj-1', { title: 'Bad date', startTime: 'not-a-date', durationSeconds: 60 }),
+            /not a valid date/
+        );
+        await assert.rejects(
+            service.addSession('proj-1', { title: 'Bad end', startTime: new Date().toISOString(), endTime: 'garbage' }),
+            /not a valid date/
+        );
+        await assert.rejects(
+            service.addSession('proj-1', { title: 'Bad duration', durationSeconds: NaN }),
+            /Duration must be a number/
+        );
+        assert.strictEqual(service.getSessionsByProject('proj-1').length, 0);
+    });
+
+    test('updateSession rejects an invalid date and keeps the session unchanged', async () => {
+        const session = await service.startSession('proj-1', '/workspace/a');
+        await service.stopSession();
+
+        const originalStart = service.getSessionsByProject('proj-1')[0].startTime;
+
+        await assert.rejects(
+            service.updateSession(session.id, { title: 'Renamed', startTime: 'nope' }),
+            /not a valid date/
+        );
+
+        const unchanged = service.getSessionsByProject('proj-1')[0];
+        assert.strictEqual(unchanged.startTime, originalStart);
+        assert.notStrictEqual(unchanged.title, 'Renamed');
     });
 });

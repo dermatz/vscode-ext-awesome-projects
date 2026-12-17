@@ -102,7 +102,7 @@ function renderAppearanceAccordion(
                     <p class="hint">Leave empty and add a Production URL or Icon URL to use the website's favicon automatically.</p>
                     <div class="icon-input-row">
                         <input type="text" placeholder="brand-github" value="${escAttr(project.icon || '')}" data-field="icon" data-initial-value="${escAttr(project.icon || '')}" oninput="handleIconInput(event, '${escapedId}')">
-                        <span class="icon-preview" id="icon-preview-${projectId}">${getIconPreviewHtml(iconPreviewHtml)}</span>
+                        <span class="icon-preview" id="icon-preview-${escAttr(projectId)}">${getIconPreviewHtml(iconPreviewHtml)}</span>
                     </div>
                 </div>
                 <div class="settings-item appearance-section">
@@ -140,7 +140,7 @@ function renderQuickLinksAccordion(escapedId: string, urlInputs: SettingsInput[]
 function renderSettingsActions(projectId: string, escapedId: string): string {
     return `
         <div class="actions">
-            <button class="button small save-button" id="save-${projectId}" onclick="saveChanges('${escapedId}')">
+            <button class="button small save-button" id="save-${escAttr(projectId)}" onclick="saveChanges('${escapedId}')">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke="none" d="M0 0h24v24H0z"/>
                     <path d="M8.56 3.69a9 9 0 0 0-2.92 1.95M3.69 8.56A9 9 0 0 0 3 12M3.69 15.44a9 9 0 0 0 1.95 2.92M8.56 20.31A9 9 0 0 0 12 21M15.44 20.31a9 9 0 0 0 2.92-1.95M20.31 15.44A9 9 0 0 0 21 12M20.31 8.56a9 9 0 0 0-1.95-2.92M15.44 3.69A9 9 0 0 0 12 3M9 12l2 2 4-4"/>
@@ -179,8 +179,8 @@ export function getSettingsDropdownHtml(
     return `
         <div class="dropdown settings-dropdown"
             style="border-left: 1px solid ${safeBgColor}; border-right: 1px solid ${safeBgColor}; border-bottom: 1px solid ${safeBgColor}; background: linear-gradient(0deg, color-mix(in srgb, ${safeBgColor} 10%, var(--vscode-editor-background)) 0%, color-mix(in srgb, var(--vscode-editor-background) 92%, transparent) 55%);"
-            id="settings-${projectId}"
-            data-settings-id="${projectId}">
+            id="settings-${escAttr(projectId)}"
+            data-settings-id="${escAttr(projectId)}">
 
             <div class="settings-fields">
                 <div class="settings-item">

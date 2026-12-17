@@ -4,6 +4,7 @@ import { TimeTrackingService } from './timeTrackingService';
 import { getTimeTrackingReportHtml, getPeriodBounds, filterSessionsForPeriod, getLiveDurationSeconds } from './template/timeTracking/report';
 import { formatDuration } from './template/utils/formatDuration';
 import { WebviewMessage } from './types/webviewMessages';
+import { escapeCsvValue } from './utils/csv';
 
 export class TimeTrackingPanel {
     public static readonly viewType = 'awesomeProjectsTimeTracking';
@@ -176,22 +177,20 @@ export class TimeTrackingPanel {
 
         const rows = filtered.map(session => {
             const startDate = new Date(session.startTime);
-            const isActive = session.id === activeSessionId;
             const durationSeconds = getLiveDurationSeconds(session, state.activeSession);
-            const endTime = session.endTime || (isActive ? undefined : undefined);
             const branches = session.branchLog.map(b => b.branch).join(' → ');
             const durationFormatted = formatDuration(durationSeconds);
             const projectName = projectNameById.get(session.projectId) || session.projectId;
             return [
                 startDate.toISOString().split('T')[0],
-                TimeTrackingPanel._escapeCsv(projectName),
-                TimeTrackingPanel._escapeCsv(session.title),
-                TimeTrackingPanel._escapeCsv(session.description || ''),
+                escapeCsvValue(projectName),
+                escapeCsvValue(session.title),
+                escapeCsvValue(session.description || ''),
                 durationSeconds,
                 durationFormatted,
-                TimeTrackingPanel._escapeCsv(branches),
+                escapeCsvValue(branches),
                 session.startTime,
-                endTime || ''
+                session.endTime || ''
             ].join(',');
         });
 
@@ -448,12 +447,5 @@ export class TimeTrackingPanel {
             ? `Deleted ${sessionsToDelete.length} sessions. Active session was skipped.`
             : `Deleted ${sessionsToDelete.length} sessions`;
         vscode.window.showInformationMessage(infoMessage);
-    }
-
-    private static _escapeCsv(value: string): string {
-        if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-            return `"${value.replace(/"/g, '""')}"`;
-        }
-        return value;
     }
 }

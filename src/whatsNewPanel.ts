@@ -3,6 +3,7 @@ import * as path from 'path';
 import { promises as fsPromises } from 'fs';
 import { getChangesSinceLastTag } from './utils/changelogParser';
 import { loadResourceFile } from './template/utils/resourceLoader';
+import { escHtml } from './template/utils/escaping';
 
 interface PackageJson {
     version: string;
@@ -83,7 +84,7 @@ function getChangeTypeClass(type: string): string {
     return 'type-other';
 }
 
-interface VersionChange {
+export interface VersionChange {
     version: string;
     date?: string;
     changes: { [type: string]: string[] };
@@ -97,14 +98,14 @@ async function loadPanelCss(context: vscode.ExtensionContext, fileName: string):
     }
 }
 
-function renderVersionSections(versionChanges: VersionChange[]): string {
+export function renderVersionSections(versionChanges: VersionChange[]): string {
     return versionChanges.map((version, index) => {
         const isLatest = index === 0;
         const typeSections = Object.entries(version.changes).map(([type, changes]) => `
             <div class="whats-new-type ${getChangeTypeClass(type)}">
                 <h4 class="whats-new-type-title">
                     ${getChangeTypeIcon(type)}
-                    ${type}
+                    ${escHtml(type)}
                 </h4>
                 <ul class="whats-new-list">
                     ${changes.map(change => `<li>${change}</li>`).join('')}
@@ -112,7 +113,7 @@ function renderVersionSections(versionChanges: VersionChange[]): string {
             </div>
         `).join('');
 
-        const timeTrackingHighlight = isLatest && version.version === '0.31.0'
+        const timeTrackingHighlight = version.version === '0.31.0'
             ? getTimeTrackingHighlightHtml()
             : '';
 
@@ -168,7 +169,7 @@ async function getHtmlForPanel(context: vscode.ExtensionContext, webview: vscode
                     New Extension Release ${latestVersion}
                 </span>
                 <h1 class="whats-new-title">What's new in ${packageJson.displayName}</h1>
-                <p class="whats-new-subtitle">This update is for the VS Code: extension.</p>
+                <p class="whats-new-subtitle">This update is for the VS Code extension.</p>
                 <div class="whats-new-actions">
                     <a class="button" href="${marketplaceUrl}" target="_blank" rel="noopener noreferrer">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M12 17.75l-6.172 -3.245l1.179 -6.873l5.993 -2.573l5.993 2.573l1.179 6.873z"/></svg>

@@ -41,5 +41,14 @@ suite('dropdownProjectInfo – URL escaping', () => {
         );
     });
 
+    test('project id is escaped in the id attribute', async () => {
+        const html = await getProjectInfoDropdownHtml({
+            id: 'a"><img src=x>',
+            name: 'Test',
+            path: '/tmp/test'
+        });
 
+        assert.ok(html.includes('id="info-a&quot;&gt;&lt;img src=x&gt;"'));
+        assert.ok(!html.includes('<img src=x>'));
+    });
 });

@@ -22,6 +22,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     public static readonly viewType = 'awesomeProjectsView';
     private _view?: vscode.WebviewView;
     private _disposables: vscode.Disposable[] = [];
+    private _viewDisposables: vscode.Disposable[] = [];
     private _messageHandlers: ((message: WebviewMessage) => void)[] = [];
     private _isFirstLoad: boolean = true;
     private _cachedCss: string = '';
@@ -44,6 +45,9 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
         this._disposables.push(this.timeTrackingService);
         this._disposables.push(
             vscode.workspace.onDidChangeConfiguration(e => {
+                if (e.affectsConfiguration('awesomeProjects.timeTracking.badgeEnabled')) {
+                    this._updateTimerBadge();
+                }
                 if (e.affectsConfiguration('awesomeProjects.projects') ||
                     e.affectsConfiguration('awesomeProjects.groups.sortOrder') ||
                     e.affectsConfiguration('awesomeProjects.groups.groupBy') ||
@@ -68,16 +72,49 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     private _setupWebviewListeners(webviewView: vscode.WebviewView): void {
-        webviewView.webview.onDidReceiveMessage(message => {
-            this._handleWebviewMessage(message);
-        });
+        // The view can be resolved again (e.g. after it was moved or closed); never keep listeners of the old one
+        this._disposeViewListeners();
+        this._viewDisposables.push(
+            webviewView.webview.onDidReceiveMessage(message => {
+                this._handleWebviewMessage(message);
+            }),
+            this.timeTrackingService.onDidChangeTimer(async () => {
+                this._updateTimerBadge();
+                await this._postTimeTrackingState();
+            }),
+            this.timeTrackingService.onDidChangeUiTimer(async () => {
+                // The per-second display update is pointless while the sidebar is hidden
+                if (!this._view?.visible) {
+                    return;
+                }
+                await this._postTimeTrackingState();
+            }),
+            webviewView.onDidDispose(() => {
+                if (this._view === webviewView) {
+                    this._view = undefined;
+                    this._lastActiveSessionId = undefined;
+                }
+                this._disposeViewListeners();
+            })
+        );
+        this._updateTimerBadge();
+    }
 
-        this.timeTrackingService.onDidChangeTimer(async () => {
-            await this._postTimeTrackingState();
-        });
-        this.timeTrackingService.onDidChangeUiTimer(async () => {
-            await this._postTimeTrackingState();
-        });
+    private _disposeViewListeners(): void {
+        this._viewDisposables.forEach(d => d.dispose());
+        this._viewDisposables = [];
+    }
+
+    private _updateTimerBadge(): void {
+        if (!this._view) {
+            return;
+        }
+        const enabled = vscode.workspace.getConfiguration('awesomeProjects').get<boolean>('timeTracking.badgeEnabled', true);
+        const isRunning = enabled && !!this.timeTrackingService.getActiveSession();
+        if (isRunning === !!this._view.badge) {
+            return;
+        }
+        this._view.badge = isRunning ? { value: 1, tooltip: 'Time tracking is running' } : undefined;
     }
 
     private _getLoadDelay(): number {
@@ -130,7 +167,14 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
             const loadDelay = this._getLoadDelay();
 
             setTimeout(async () => {
-                webviewView.webview.html = await this._getHtmlForWebview();
+                if (this._view !== webviewView) {
+                    return;
+                }
+                const html = await this._getHtmlForWebview();
+                if (this._view !== webviewView) {
+                    return;
+                }
+                webviewView.webview.html = html;
                 this._isFirstLoad = false;
             }, loadDelay);
         } else {
@@ -178,48 +222,6 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
         ['toggleGroupCollapse', this._handleGroupMessage]
     ]);
 
-    private async _addProjectFromDialog(): Promise<void> {
-        const folderUri = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectMany: false });
-        if (!folderUri || !folderUri[0]) {
-            return;
-        }
-        try {
-            const projectPath = folderUri[0].fsPath;
-            const configuration = this.getCachedConfiguration();
-            const projects: Project[] = configuration.get('projects') || [];
-
-            const name = await vscode.window.showInputBox({
-                prompt: 'Enter project name',
-                value: path.basename(projectPath)
-            }) || path.basename(projectPath) || '';
-
-            const newProject: Project = {
-                id: getProjectId({ path: projectPath, name, color: null } as Project),
-                path: projectPath,
-                name,
-                color: null
-            };
-
-            await configuration.update(
-                'projects',
-                [...projects, newProject],
-                vscode.ConfigurationTarget.Global
-            );
-
-            // Invalidate cache after update
-            this._configurationLoaded = false;
-            this._cachedConfiguration = undefined;
-            const updatedProjects = this.getCachedConfiguration().get<Project[]>('projects');
-            if (updatedProjects?.some(p => p.path === newProject.path)) {
-                this.refresh();
-            } else {
-                throw new Error('Failed to save project to settings');
-            }
-        } catch (error) {
-            vscode.window.showErrorMessage(`Failed to add project: ${error}`);
-        }
-    }
-
     private async _scanProjectsFromDialog(): Promise<void> {
         const folderUri = await vscode.window.showOpenDialog({
             canSelectFolders: true,
@@ -247,7 +249,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     private async _handleProjectLifecycleMessage(message: WebviewMessage): Promise<void> {
         switch (message.command) {
             case 'addProject':
-                await this._addProjectFromDialog();
+                await vscode.commands.executeCommand('awesome-projects.addProject');
                 break;
             case 'addRemoteProject':
                 vscode.commands.executeCommand('awesome-projects.addRemoteProject');
@@ -368,7 +370,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
                         'Delete'
                     );
                     if (confirm === 'Delete') {
-                        this.handleMessage({ command: 'deleteTimeTrackingSession', sessionId: m.sessionId });
+                        await this._handleTimeTrackingEditMessage({ command: 'deleteTimeTrackingSession', sessionId: m.sessionId });
                     }
                 } catch (error) {
                     vscode.window.showErrorMessage(`Failed to delete session: ${error}`);
@@ -505,40 +507,44 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     private async _relocateProject(projectId: string) {
-        const folderUri = await vscode.window.showOpenDialog({
-            canSelectFolders: true,
-            canSelectMany: false,
-            title: 'Select new folder location for this project'
-        });
-        if (!folderUri || !folderUri[0]) { return; }
+        try {
+            const folderUri = await vscode.window.showOpenDialog({
+                canSelectFolders: true,
+                canSelectMany: false,
+                title: 'Select new folder location for this project'
+            });
+            if (!folderUri || !folderUri[0]) { return; }
 
-        const newPath = folderUri[0].fsPath;
-        const configuration = this.getCachedConfiguration();
-        const projects = [...(configuration.get<Project[]>('projects') || [])];
-        const project = projects.find(p => getProjectId(p) === projectId);
-        if (!project) { return; }
+            const newPath = folderUri[0].fsPath;
+            const configuration = this.getCachedConfiguration();
+            const projects = [...(configuration.get<Project[]>('projects') || [])];
+            const project = projects.find(p => getProjectId(p) === projectId);
+            if (!project) { return; }
 
-        // Auto-detect group from new path: find common root with other projects
-        const otherPaths = projects.filter(p => getProjectId(p) !== projectId).map(p => p.path);
-        let newGroup: string | undefined;
-        if (otherPaths.length > 0) {
-            const allPaths = [...otherPaths, newPath];
-            const dirParts = allPaths.map(p => path.dirname(p).split(path.sep));
-            const first = dirParts[0];
-            let commonLength = 0;
-            for (let i = 0; i < first.length; i++) {
-                if (dirParts.every(p => p[i] === first[i])) { commonLength = i + 1; } else { break; }
+            // Auto-detect group from new path: find common root with other projects
+            const otherPaths = projects.filter(p => getProjectId(p) !== projectId).map(p => p.path);
+            let newGroup: string | undefined;
+            if (otherPaths.length > 0) {
+                const allPaths = [...otherPaths, newPath];
+                const dirParts = allPaths.map(p => path.dirname(p).split(path.sep));
+                const first = dirParts[0];
+                let commonLength = 0;
+                for (let i = 0; i < first.length; i++) {
+                    if (dirParts.every(p => p[i] === first[i])) { commonLength = i + 1; } else { break; }
+                }
+                const commonRoot = first.slice(0, commonLength).join(path.sep);
+                const relative = path.relative(commonRoot, newPath);
+                const parts = relative.split(path.sep);
+                newGroup = parts.length > 1 ? parts[0] : undefined;
             }
-            const commonRoot = first.slice(0, commonLength).join(path.sep);
-            const relative = path.relative(commonRoot, newPath);
-            const parts = relative.split(path.sep);
-            newGroup = parts.length > 1 ? parts[0] : undefined;
-        }
 
-        await this._updateProject(projectId, {
-            path: newPath,
-            group: newGroup ?? project.group
-        });
+            await this._updateProject(projectId, {
+                path: newPath,
+                group: newGroup ?? project.group
+            });
+        } catch (error) {
+            vscode.window.showErrorMessage(`Failed to relocate project: ${error}`);
+        }
     }
 
     private async _sortProjectsByIds(sortedProjectIds: string[]) {
@@ -601,8 +607,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
 
         this._view.webview.postMessage({
             command: 'timeTrackingState',
-            activeSession,
-            sessionsByProject: this.timeTrackingService.getState().sessionsByProject
+            activeSession
         });
     }
 
@@ -612,6 +617,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     public dispose() {
+        this._disposeViewListeners();
         while (this._disposables.length) {
             const disposable = this._disposables.pop();
             if (disposable) {

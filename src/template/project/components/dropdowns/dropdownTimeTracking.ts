@@ -20,7 +20,7 @@ export function getTimeTrackingDropdownHtml(
     const timerLabel = isTimerActive ? 'Stop Timer' : 'Start Timer';
 
     return `
-        <div id="time-tracking-${projectId}"
+        <div id="time-tracking-${escAttr(projectId)}"
              class="dropdown time-tracking-dropdown"
              style="border-left: 1px solid ${safeBgColor}; border-right: 1px solid ${safeBgColor}; border-bottom: 1px solid ${safeBgColor}; background: linear-gradient(0deg, color-mix(in srgb, ${safeBgColor} 10%, var(--vscode-editor-background)) 0%, color-mix(in srgb, var(--vscode-editor-background) 92%, transparent) 55%);"
         >

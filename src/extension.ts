@@ -25,13 +25,10 @@ export interface Project {
     timeSpentSeconds?: number;
 }
 
-/**
- * Activates the extension.
- * @param {vscode.ExtensionContext} context - The extension context.
- */
 async function recoverOrphanedSession(projectsProvider: ProjectsWebviewProvider): Promise<void> {
     const orphanedActive = projectsProvider.timeTrackingService.getActiveSession();
-    if (!orphanedActive) {
+    // A recently updated timer is still being driven by another VS Code window, so there is nothing to recover
+    if (!orphanedActive || !projectsProvider.timeTrackingService.wasActiveSessionOrphanedAtStartup()) {
         return;
     }
     const session = projectsProvider.timeTrackingService.getActiveSessionFull();
@@ -107,19 +104,26 @@ function registerWebviewMessageHandler(projectsProvider: ProjectsWebviewProvider
     });
 }
 
+/**
+ * Activates the extension.
+ * @param {vscode.ExtensionContext} context - The extension context.
+ */
 export async function activate(context: vscode.ExtensionContext) {
 
-    // Migrate legacy flat settings to the new subgroup structure once
-    migrateLegacySettings();
+    // Migrate legacy settings and project data one after the other, so the two never write the configuration at the same time
+    runMigrations().catch(err => console.error('Error migrating settings:', err));
 
     // Show Update-Popup
-    showUpdateNotification(context);
+    showUpdateNotification(context).catch(err => console.error('Error showing update notification:', err));
 
     const projectsProvider = new ProjectsWebviewProvider(context.extensionUri, context);
 
     // Handle recovery of an orphaned active time tracking session asynchronously
     // so the extension activation is not blocked waiting for user input.
     recoverOrphanedSession(projectsProvider).catch(err => console.error('Error recovering time tracking session:', err));
+
+    // Apply the configured history retention (removes only the detailed old sessions, totals stay)
+    projectsProvider.timeTrackingService.cleanupOldSessions().catch(err => console.error('Error cleaning up old time tracking sessions:', err));
 
     const configuration = vscode.workspace.getConfiguration('awesomeProjects');
 
@@ -151,11 +155,13 @@ export async function activate(context: vscode.ExtensionContext) {
     );
     await autoStartTimeTracking(projectsProvider, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
 
-    // Migrate project settings immediately but asynchronously
-    migrateProjectIds(configuration).catch(err => console.error('Error migrating project settings:', err));
-
     // Handle messages from the webview
     registerWebviewMessageHandler(projectsProvider);
+}
+
+async function runMigrations(): Promise<void> {
+    await migrateLegacySettings();
+    await migrateProjectIds(vscode.workspace.getConfiguration('awesomeProjects'));
 }
 
 /**

@@ -49,7 +49,7 @@
     "activity bar"
   ],
   "activationEvents": [
-    "*"
+    "onStartupFinished"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -209,7 +209,7 @@
                 },
                 "remoteUrl": {
                   "type": "string",
-                  "description": "Remote repository URL (e.g. https://github.com/owner/repo). When set, the project opens via VS Code:'s Remote Repositories workflow."
+                  "description": "Remote repository URL (e.g. https://github.com/owner/repo). When set, the project opens via VS Code's Remote Repositories workflow."
                 },
                 "color": {
                   "type": "string",
@@ -280,7 +280,7 @@
           "awesomeProjects.appearance.useFavicons": {
             "type": "boolean",
             "default": true,
-            "description": "Use Google's favicon service to fetch project icons if a production URL is provided"
+            "description": "Show project icons using Google's favicon service. When enabled, the domain of a project's URL is sent to Google to load its icon. Turn this off to keep your project domains private"
           },
           "awesomeProjects.appearance.quickActionButtonDisplay": {
             "type": "string",
@@ -444,7 +444,7 @@
             "default": 90,
             "minimum": 1,
             "maximum": 3650,
-            "description": "Number of days individual sessions are kept in history before being aggregated"
+            "description": "Number of days individual sessions are kept in the history. Older sessions are removed, the total tracked time per project is kept"
           },
           "awesomeProjects.timeTracking.extractTicketIdFromBranch": {
             "type": "boolean",
