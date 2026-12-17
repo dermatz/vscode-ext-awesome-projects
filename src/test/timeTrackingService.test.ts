@@ -214,4 +214,33 @@ suite('TimeTrackingService Tests', () => {
         assert.strictEqual(service.getActiveSession()?.workspaceFolderPath, expectedPath);
         assert.strictEqual(service.getActiveSession()?.projectId, 'proj-continue-path');
     });
+
+    test('continuing a session that started more than 24h ago is not stopped by the next tick', async () => {
+        const longAgo = Date.now() - 48 * 60 * 60 * 1000;
+        const session = await service.addSession('proj-1', {
+            title: 'Old work',
+            startTime: new Date(longAgo).toISOString(),
+            endTime: new Date(longAgo + 60 * 60 * 1000).toISOString(),
+            durationSeconds: 3600
+        });
+
+        await service.continueSession({ sessionId: session.id });
+        (service as unknown as { _tick: () => void })._tick();
+        await new Promise(r => setTimeout(r, 300));
+
+        assert.strictEqual(service.getActiveSession()?.sessionId, session.id);
+    });
+
+    test('a timer that has been running for more than 24h is stopped automatically', async () => {
+        const session = await service.startSession('proj-1', '/workspace/a');
+        const state = service.getState();
+        state.activeSession!.runStartedAt = Date.now() - 25 * 60 * 60 * 1000;
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, state);
+
+        (service as unknown as { _tick: () => void })._tick();
+        await new Promise(r => setTimeout(r, 300));
+
+        assert.strictEqual(service.getActiveSession(), undefined);
+        assert.ok(service.getSessionsByProject('proj-1').find(s => s.id === session.id)?.endTime);
+    });
 });

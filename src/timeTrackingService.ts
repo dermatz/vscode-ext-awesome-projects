@@ -163,6 +163,7 @@ export class TimeTrackingService implements vscode.Disposable {
             workspaceFolderPath,
             lastBranch: branch,
             lastTickAt: Date.now(),
+            runStartedAt: Date.now(),
             accumulatedSeconds: 0,
             accumulatedMs: 0
         };
@@ -216,6 +217,7 @@ export class TimeTrackingService implements vscode.Disposable {
             workspaceFolderPath: this._getWorkspaceFolderPathForProject(session.projectId),
             lastBranch: session.branchLog[session.branchLog.length - 1]?.branch || 'Unknown, no GIT branch found',
             lastTickAt: Date.now(),
+            runStartedAt: Date.now(),
             accumulatedSeconds: session.durationSeconds,
             accumulatedMs: session.durationSeconds * 1000
         };
@@ -520,9 +522,7 @@ export class TimeTrackingService implements vscode.Disposable {
 
             const session = this._findSession(state, state.activeSession.sessionId);
             if (session) {
-                const sessionStart = new Date(session.startTime).getTime();
-                const maxAgeMs = MAX_ACTIVE_SESSION_HOURS * 60 * 60 * 1000;
-                if (now - sessionStart > maxAgeMs) {
+                if (this._hasRunTooLong(state.activeSession, session, now)) {
                     await this._doStopSession();
                     void vscode.window.showInformationMessage(
                         `Timer stopped automatically after running for more than ${MAX_ACTIVE_SESSION_HOURS} hours.`
@@ -583,6 +583,11 @@ export class TimeTrackingService implements vscode.Disposable {
             }
             session.durationSeconds = patch.durationSeconds;
         }
+    }
+
+    private _hasRunTooLong(active: ActiveSession, session: TimeTrackingSession, now: number): boolean {
+        const runStart = active.runStartedAt ?? new Date(session.startTime).getTime();
+        return now - runStart > MAX_ACTIVE_SESSION_HOURS * 60 * 60 * 1000;
     }
 
     private _getWorkspaceFolderPathForProject(projectId: string): string {
@@ -674,9 +679,7 @@ export class TimeTrackingService implements vscode.Disposable {
 
             if (action === 'resume') {
                 const now = Date.now();
-                const sessionStart = new Date(session.startTime).getTime();
-                const maxAgeMs = MAX_ACTIVE_SESSION_HOURS * 60 * 60 * 1000;
-                if (now - sessionStart > maxAgeMs) {
+                if (this._hasRunTooLong(state.activeSession, session, now)) {
                     await this._doStopSession();
                     void vscode.window.showInformationMessage(
                         `Timer stopped automatically after running for more than ${MAX_ACTIVE_SESSION_HOURS} hours.`
