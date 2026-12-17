@@ -199,7 +199,9 @@ function buildReportViewModel(
     const projectById = new Map(projects.map(p => [p.id, p]));
     const projectNameById = new Map(projects.map(p => [p.id, p.name]));
     const projectColorById = new Map(projects.map(p => [p.id, p.color || '']));
-    const useFavicons = config.get<boolean>('useFavicons', true);
+    const useFavicons = config.get<boolean>('appearance.useFavicons')
+        ?? config.get<boolean>('useFavicons')
+        ?? true;
 
     const state = timeTrackingService.getState();
     const allSessions = Object.values(state.sessionsByProject).flat().sort(

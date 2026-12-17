@@ -140,4 +140,47 @@ suite('Time Tracking Report Template Tests', () => {
         const html = await getTimeTrackingReportHtml(context, webview, service, 'week');
         assert.ok(html.includes('Unknown, no GIT branch found'));
     });
+
+    test('respects the appearance.useFavicons setting for project icons', async () => {
+        const configTarget = vscode.ConfigurationTarget.Global;
+        const config = vscode.workspace.getConfiguration('awesomeProjects');
+        const originalProjects = config.get('projects');
+        const originalUseFavicons = config.inspect<boolean>('appearance.useFavicons')?.globalValue;
+
+        await context.globalState.update(TIME_TRACKING_STATE_KEY, {
+            sessionsByProject: {
+                'proj-fav': [{
+                    id: 's-fav',
+                    projectId: 'proj-fav',
+                    title: 'Favicon check',
+                    startTime: new Date().toISOString(),
+                    endTime: new Date().toISOString(),
+                    durationSeconds: 60,
+                    branchLog: [],
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                }]
+            }
+        });
+
+        try {
+            await config.update('projects', [{
+                id: 'proj-fav',
+                name: 'Favicon project',
+                path: '/tmp/favicon-project',
+                productionUrl: 'https://example.com'
+            }], configTarget);
+
+            await config.update('appearance.useFavicons', false, configTarget);
+            const withoutFavicons = await getTimeTrackingReportHtml(context, webview, service, 'week');
+            assert.ok(!withoutFavicons.includes('google.com/s2/favicons'));
+
+            await config.update('appearance.useFavicons', true, configTarget);
+            const withFavicons = await getTimeTrackingReportHtml(context, webview, service, 'week');
+            assert.ok(withFavicons.includes('google.com/s2/favicons'));
+        } finally {
+            await config.update('projects', originalProjects, configTarget);
+            await config.update('appearance.useFavicons', originalUseFavicons, configTarget);
+        }
+    });
 });
