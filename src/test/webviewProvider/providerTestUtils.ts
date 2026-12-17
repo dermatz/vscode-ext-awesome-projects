@@ -18,7 +18,8 @@ export function makeContext(store: Record<string, unknown> = {}): vscode.Extensi
     } as unknown as vscode.ExtensionContext;
 }
 
-export function makeView(): { view: vscode.WebviewView; send: (message: unknown) => void } {
+export function makeView(): { view: vscode.WebviewView; send: (message: unknown) => void; posted: unknown[] } {
+    const posted: unknown[] = [];
     let handler: ((message: unknown) => void) | undefined;
     const view = {
         webview: {
@@ -28,12 +29,15 @@ export function makeView(): { view: vscode.WebviewView; send: (message: unknown)
                 handler = cb;
                 return { dispose: () => {} };
             },
-            postMessage: () => Promise.resolve(true)
+            postMessage: (message: unknown) => {
+                posted.push(message);
+                return Promise.resolve(true);
+            }
         },
         onDidChangeVisibility: () => ({ dispose: () => {} }),
         onDidDispose: () => ({ dispose: () => {} }),
         visible: true,
         badge: undefined
     } as unknown as vscode.WebviewView;
-    return { view, send: message => handler?.(message) };
+    return { view, send: message => handler?.(message), posted };
 }

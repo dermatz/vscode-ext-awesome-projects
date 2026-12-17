@@ -10,7 +10,6 @@ const MIN_TICK_GAP_MS = 60 * 1000;
 
 export interface TimeTrackingEvent {
     activeSession?: ActiveSession;
-    sessions: TimeTrackingSession[];
 }
 
 export class TimeTrackingService implements vscode.Disposable {
@@ -64,16 +63,7 @@ export class TimeTrackingService implements vscode.Disposable {
     }
 
     private _emitChange(state: TimeTrackingState): void {
-        this._onDidChangeTimer.fire({
-            activeSession: state.activeSession,
-            sessions: this._flattenSessions(state)
-        });
-    }
-
-    private _flattenSessions(state: TimeTrackingState): TimeTrackingSession[] {
-        return Object.values(state.sessionsByProject).flat().sort(
-            (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
-        );
+        this._onDidChangeTimer.fire({ activeSession: state.activeSession });
     }
 
     private _generateId(): string {
@@ -501,10 +491,7 @@ export class TimeTrackingService implements vscode.Disposable {
             this._stopUiTick();
             return;
         }
-        this._onDidChangeUiTimer.fire({
-            activeSession: state.activeSession,
-            sessions: this._flattenSessions(state)
-        });
+        this._onDidChangeUiTimer.fire({ activeSession: state.activeSession });
     }
 
     private _tick(): void {

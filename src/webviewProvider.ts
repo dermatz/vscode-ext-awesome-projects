@@ -80,6 +80,10 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
             await this._postTimeTrackingState();
         });
         this.timeTrackingService.onDidChangeUiTimer(async () => {
+            // The per-second display update is pointless while the sidebar is hidden
+            if (!this._view?.visible) {
+                return;
+            }
             await this._postTimeTrackingState();
         });
         this._updateTimerBadge();
@@ -618,8 +622,7 @@ export class ProjectsWebviewProvider implements vscode.WebviewViewProvider {
 
         this._view.webview.postMessage({
             command: 'timeTrackingState',
-            activeSession,
-            sessionsByProject: this.timeTrackingService.getState().sessionsByProject
+            activeSession
         });
     }
 
