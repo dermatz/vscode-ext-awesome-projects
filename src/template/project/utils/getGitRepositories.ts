@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { gitIcons, getGitServiceType } from './gitIcons';
 import { safeUrl, escAttr, escHtml } from '../../utils/escaping';
-import { convertGitUrlToHttps } from '../../../utils/gitUrl';
+import { convertGitUrlToHttps, parseRemoteUrl } from '../../../utils/gitUrl';
 
 // Cache for git config data with file modification time tracking
 interface GitCacheEntry {
@@ -33,15 +33,15 @@ async function getCachedGitConfig(gitConfigPath: string): Promise<GitCacheEntry 
 
         // Read and cache new content
         const content = await fs.promises.readFile(gitConfigPath, 'utf8');
-        const urlMatch = content.match(/url = (.*)/);
+        const remoteUrl = parseRemoteUrl(content);
 
         const entry: GitCacheEntry = {
             content,
             mtime: stat.mtimeMs
         };
 
-        if (urlMatch && urlMatch[1]) {
-            const httpsUrl = convertGitUrlToHttps(urlMatch[1].trim());
+        if (remoteUrl) {
+            const httpsUrl = convertGitUrlToHttps(remoteUrl);
             entry.url = httpsUrl;
             entry.serviceType = getGitServiceType(httpsUrl);
         }
